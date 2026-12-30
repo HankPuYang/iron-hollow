@@ -500,17 +500,17 @@ input#listed{height:20px}
 <section class="page fullpage" id="online" hidden>
 <div class="sectionHeading"><div><small>CO-OP CAMPAIGN &nbsp; / &nbsp; FREE FOR ALL</small><h2>MULTIPLAYER</h2></div><div class="duoLink"><span id="connection"></span><button class="gold" data-panel="duo">CO-OP CAMPAIGN</button></div></div>
 <div id="rooms" class="multiGrid"><section class="netPanel">
-<h3>FIND A MATCH</h3><label class="entry">CALL SIGN<input id="alias" autocomplete="off" maxlength="16" placeholder="Enter a name"></label>
-<div class="joinRow"><input id="joinCode" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="ROOM CODE" aria-label="Room code"><button class="gold" id="join">JOIN</button></div>
+<h3>FREE FOR ALL</h3><label class="entry">CALL SIGN<input id="alias" autocomplete="off" maxlength="16" placeholder="Enter a name"></label>
+<div class="joinRow"><input id="joinCode" spellcheck="false" autocapitalize="characters" autocomplete="off" placeholder="ROOM CODE" aria-label="Room code"><button class="gold" id="join">JOIN</button></div>
 <div id="roomListings"><div class="listhead"><small>PUBLIC LOBBIES</small><button id="refresh">REFRESH</button></div><div id="roomList"></div></div>
 <div id="quickBlock"><div class="listhead"><small>PUBLIC MATCHMAKING</small></div><p>Find a player-hosted lobby on your selected battlefield, or open one for others to join.</p><button id="quick" class="gold">QUICK PLAY</button></div>
-<p id="directTip">Enter a friend’s room code or host a lobby and share the invite. The host needs to stay in the game.</p>
+<p id="directTip">Paste a Free For All code or invite link. For squad codes, choose Co-op Campaign.</p>
 <details id="serverChoice"><summary>Server connection</summary><div class="joinRow"><input id="endpoint" type="url" placeholder="wss://your-server/arena" aria-label="WebSocket server address"><button class="outline" id="connectServer">CONNECT</button></div><button class="textButton" id="peerMode">USE DIRECT ROOMS</button></details>
 </section><section id="createBox" class="netPanel"><div id="serverArt" class="photo"></div><div class="pad"><h3>HOST A MATCH</h3>
 <label class="entry">BATTLEFIELD<select id="roomRegion"></select></label><label class="entry" id="listingToggle">PUBLIC LOBBY<input type="checkbox" id="listed" checked></label>
 <p>First to 10 eliminations wins. After five minutes, the highest score wins.</p><small id="hostType">PRIVATE ROOM</small>
 <button class="gold" id="create"><svg><use href="#squad"/></svg>CREATE LOBBY</button></div></section></div>
-<div id="lobby" class="multiGrid" hidden><section class="netPanel"><small>ROOM CODE</small><h3><button id="copyCode" title="Copy code"><span></span><svg><use href="#copy"/></svg></button></h3><div id="roster"></div><button id="invite" class="outline">COPY INVITE LINK</button></section>
+<div id="lobby" class="multiGrid" hidden><section class="netPanel"><small id="codeScope">FREE FOR ALL ROOM CODE</small><h3><button id="copyCode" title="Copy code"><span></span><svg><use href="#copy"/></svg></button></h3><div id="roster"></div><button id="invite" class="outline">COPY INVITE LINK</button></section>
 <section id="matchOptions" class="netPanel"><div class="photo" id="lobbyPhoto"></div><div class="pad"><small id="lobbyStatus"></small><h3 id="lobbyTitle"></h3><p id="readyInfo"></p><button id="ready" class="gold"></button><button class="textButton" id="exitRoom">LEAVE ROOM</button></div></section></div>
 <div id="netInfo" role="status"></div></section>
 <footer id="footer"><button id="homeBack" data-page="play" hidden><span class="keycap">ESC</span>BACK</button><button data-panel="keysPanel"><svg><use href="#keys"/></svg>CONTROLS</button><button id="brief" data-panel="briefing"><svg><use href="#file"/></svg>MISSION BRIEFING</button>
@@ -5382,21 +5382,40 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
       if(local&&!s.bus){failure(s,'Direct signaling is unavailable. Connect to a game server.');return;}
       clearTimeout(s.timeout);
       s.open=true;ready=true;
-      if(local){s.local=true;try{s.peer?.destroy();}catch{}}
+      s.local=local;
       s.every(()=>match.tick(),50);watch(s);
       status('connected',local?'Local tabs only · signaling offline':quick?'Quick Play · hosting public lobby':'Direct host connected');
       for(const msg of queued)if(s.live())onMessage(msg);
       queued.length=0;
     }
+    // Keep the room and its local players alive during signaling outages.
     function offline() {
-      if(!s.live()||s.local)return;
+      if(!s.live())return;
       if(!s.open)open(true);
-      else status('connected',s.bus?'Signaling offline · local joins only':'Signaling offline · no new joins');
+      else if(!s.local){
+        s.local=true;
+        status('connected',s.bus?'Signaling offline · local joins only':'Signaling offline · no new joins');
+      }
+      if(!s.live()||s.recovery||typeof Peer==='undefined')return;
+      s.recovery=s.later(()=>{
+        s.recovery=null;
+        if(!s.local)return;
+        const old=s.peer;
+        if(!old||old.destroyed){register();return}
+        if(old.disconnected)try{old.reconnect()}catch{}
+        if(s.local)offline();
+      },(s.recoveryCount=(s.recoveryCount||0)+1)===1?1100:6000);
     }
-    s.timeout=s.later(()=>open(true),9000);
+    s.timeout=s.later(offline,10000);
+    function register(){
     try{
       const peer=s.peer=new Peer(key,{secure:true,debug:0});
-      peer.on('open',()=>open(false));
+      peer.on('open',()=>{
+        if(!s.live()||s.peer!==peer)return;
+        s.recoveryCount=0;
+        if(!s.open)open(false);
+        else if(s.local){s.local=false;status('connected','Direct host connected')}
+      });
       peer.on('connection',conn=>{
         if(!s.live()||s.local||conn.label!=='arena'||s.links.size>=6){conn.close();return;}
         const link=wrap(s,conn),timer=s.later(()=>link.close(),8000);
@@ -5406,20 +5425,23 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
         });
       });
       peer.on('error',err=>{
-        if(!s.live()||s.local)return;
+        if(!s.live()||s.peer!==peer)return;
         if(err.type==='unavailable-id'){
           if(quick&&!s.open){
             const guest=session('direct');
             status('connecting','Joining the public lobby…');
             join(guest,{...m,code,found:true});
-          }else failure(s,'Room code already in use. Please create another room.');
+          }else if(!s.open)failure(s,'Room code already in use. Please create another room.');else offline();
           return;
         }
         if(!s.open||peer.disconnected||peer.destroyed)offline();
       });
-      peer.on('disconnected',offline);
-      peer.on('close',offline);
-    }catch{open(true);}
+      const dropped=()=>{if(s.peer===peer)offline()};
+      peer.on('disconnected',dropped);
+      peer.on('close',dropped);
+    }catch{offline()}
+    }
+    register();
   }
   function join(s,m) {
     const code=String(m.code||'').trim().toUpperCase();
@@ -5428,7 +5450,11 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
     function lost(reason) {
       if(!s.live())return;
       if(s.open)s.drop('Lost connection to the room host.');
-      else failure(s,reason||'Could not join the room. Check the code and try again.');
+      else if(m.t==='join'&&!m.retry&&!s.welcomed){
+        const retry=session('direct');
+        status('connecting','Retrying room '+code+'…');
+        retry.later(()=>join(retry,{...m,retry:true}),3000);
+      }else failure(s,reason||'Host connection closed. Ask the host to keep the lobby open.');
     }
     function guest(link,local) {
       s.link=link;
@@ -5466,12 +5492,12 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
         });
         peer.on('connection',c=>c.close());
         peer.on('error',e=>{
-          if(!s.open)lost(e.type==='peer-unavailable'?'Room not found. Check the code and host connection.':'Direct connection unavailable. Check your network.');
+          if(!s.open)lost(e.type==='peer-unavailable'?'Room not found. Ask the host to keep the Free For All lobby open and check for “Direct host connected”.':'Direct connection unavailable. Check your network.');
         });
         peer.on('close',()=>lost());
       }catch{lost('Room not found locally and direct signaling is offline.');}
     }
-    s.timeout=s.later(()=>lost('Room timed out. Check the code or use a game server.'),16000);
+    s.timeout=s.later(()=>lost('Room timed out. Try another network or use the same game server.'),m.retry?16000:12500);
     if(m.found){remote();return;}
     try{
       s.bus=new BroadcastChannel(key);
@@ -6302,9 +6328,14 @@ window.Net=(()=>{
   let noticeTimer;
   const roleName=(id)=>lobby?.players.find(e=>e.id===id)?.name||'Soldier';
   const validCode=code=>/^[A-HJ-NP-Z2-9]{6}$/.test(code);
+  function normalizeRoom(raw){
+    let code=raw.normalize('NFKC').trim();
+    try{code=new URL(code).searchParams.get('room')||''}catch{}
+    return code.replace(/^room code\s*[:#]?\s*/i,'').toUpperCase().replace(/[\s\u200b\u200e\u200f-]/g,'');
+  }
   const alias=$('#alias'),joinCode=$('#joinCode');
   alias.value=profile.name||'Ranger '+String(Math.floor(100+Math.random()*899));
-  const url=new URL(location.href),invite=(url.searchParams.get('room')||'').toUpperCase();
+  const url=new URL(location.href),invite=normalizeRoom(url.searchParams.get('room')||'');
   const serverURL=location.protocol==='https:'?'wss://'+location.host+'/arena':'ws://'+location.host+'/arena';
   const localServer=window.ArenaAvailable===true;
   for(const [id,reg] of Object.entries(theaters)){
@@ -6323,7 +6354,8 @@ window.Net=(()=>{
     $('#directTip').hidden=$('#quickBlock').hidden=$('#hostType').hidden=!direct;
     $('#quick').disabled=$('#create').disabled=$('#join').disabled=!ws.ready;
     if(kind==='connected'){
-      roomOnly=msg.toLowerCase().includes('local')&&direct;
+      roomOnly=direct&&/signaling offline|local tabs only/i.test(msg);
+      if(state.inRoom&&lobby)showLobby(lobby);
       if(!direct&&!state.inRoom)send({t:'list'});
 
     }
@@ -6358,10 +6390,10 @@ window.Net=(()=>{
   $('#peerMode').onclick=()=>{ws.direct();$('#serverChoice').open=false};
   $('#refresh').onclick=()=>send({t:'list'});
   function enter(create){
-    const name=alias.value.trim().replace(/[^a-zA-Z0-9 _.-]/g,'').slice(0,16);
+    const name=Array.from(alias.value.normalize('NFKC').trim().replace(/[^\p{L}\p{N}\p{M} _.-]/gu,'')).slice(0,16).join('');
     if(!name){message('Choose a call sign using letters or numbers.');alias.focus();return}
-    const code=joinCode.value.trim().toUpperCase();
-    if(!create&&!validCode(code)){message('Enter the six characters from your invitation.');joinCode.focus();return}
+    const code=normalizeRoom(joinCode.value);
+    if(!create&&!validCode(code)){message('Enter a six-character Free For All code or paste the invite link.',0);joinCode.focus();joinCode.select();return}
     message('');profile.name=name;Career.save();alias.value=name;
     if(!ws.ready){message('Waiting for a connection.');return}
     const region=$('#roomRegion').value;
@@ -6369,8 +6401,12 @@ window.Net=(()=>{
   }
   $('#quick').onclick=()=>enter('quick');
   $('#create').onclick=()=>enter(true);$('#join').onclick=()=>enter(false);
-  joinCode.oninput=()=>joinCode.value=joinCode.value.toUpperCase().replace(/[^A-Z0-9]/g,'');
-  joinCode.onkeydown=e=>{if(e.code==='Enter')enter(false)};
+  joinCode.oninput=e=>{if(!e.isComposing){joinCode.value=normalizeRoom(joinCode.value);message('')}};
+  joinCode.onpaste=e=>{
+    const code=normalizeRoom(e.clipboardData?.getData('text')||'');
+    if(validCode(code)){e.preventDefault();joinCode.value=code;message('')}
+  };
+  joinCode.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.repeat){e.preventDefault();enter(false)}};
   function leave(){
     const was=state.inRoom;
     state.playing=false;state.id=null;state.code='';latest=lobby=null;state.onKill=null;
@@ -6397,6 +6433,7 @@ window.Net=(()=>{
     const host=m.host===state.id,guests=m.players.filter(p=>p.id!==m.host),me=m.players.find(p=>p.id===state.id);
     $('#lobby').hidden=false;$('#rooms').hidden=true;
     $('#copyCode span').textContent=state.code;
+    $('#codeScope').textContent=roomOnly?'LOCAL ONLY • SAME BROWSER':'FREE FOR ALL ROOM CODE';
     $('#roster').replaceChildren();
     for(const p of m.players){
       const r=document.createElement('div');r.className='row';r.textContent=p.name+(p.id===state.id?'   (YOU)':'');
@@ -6407,7 +6444,7 @@ window.Net=(()=>{
     $('#lobbyStatus').textContent='FREE FOR ALL   /   '+m.players.length+' OF 6';
     $('#lobbyPhoto').dataset.region=m.region;
     const allReady=guests.length&&guests.every(g=>g.ready);
-    $('#readyInfo').textContent=roomOnly&&!guests.length?'Signaling is offline. Join from a second tab on this device.':!guests.length?'Share the room code with a friend. You need at least two players.':host?allReady?'Squad ready. First to 10 eliminations wins.':'Waiting for everyone to ready up.':me?.ready?'Ready. Waiting for the host to start.':'Ready up to join the fight.';
+    $('#readyInfo').textContent=roomOnly?'Internet hosting unavailable. Only tabs in this browser can join. Keep this lobby open while we reconnect.':!guests.length?'Keep this tab open. Guests enter the code in Free For All and select Ready Up.':host?allReady?'Squad ready. First to 10 eliminations wins.':'Waiting for everyone to ready up.':me?.ready?'Ready. Waiting for the host to start.':'Ready up to join the fight.';
     $('#ready').textContent=host?'START MATCH':me?.ready?'CANCEL READY':'READY UP';
     $('#ready').disabled=!!host&&!allReady;
     $('#invite').textContent=roomOnly||location.protocol==='file:'||ws.kind==='socket'&&$('#endpoint').value!==serverURL?'COPY ROOM CODE':'COPY INVITE LINK';
@@ -6415,7 +6452,7 @@ window.Net=(()=>{
   function receive(m){
     if(!m||typeof m!=='object')return;
     switch(m.t){
-      case 'error':message(String(m.message||'Cannot join this room.'));break;
+      case 'error':message(String(m.message||'Cannot join this room.'),0);if(!state.inRoom){joinCode.focus();joinCode.select()}break;
       case 'list':{
         if(!Array.isArray(m.rooms))return;
         const list=$('#roomList');list.replaceChildren();
@@ -6512,7 +6549,7 @@ window.Net=(()=>{
   }
   state.cancelPending=()=>{if(!state.inRoom&&!ws.ready){opened=false;ws.direct()}};
   setInterval(()=>{if(Hub.page==='online'&&IH.mode==='menu'&&ws.kind==='socket'&&ws.ready&&!state.id)send({t:'list'})},5000);
-  if(validCode(invite))setTimeout(()=>{joinCode.value=invite;Hub.go('online');alias.focus()},0);
+  if(validCode(invite))setTimeout(()=>{joinCode.value=invite;Hub.go('online');joinCode.focus();message('Invitation loaded. Press Join to enter the lobby.',3600)},0);
   return state;
 })();
 
