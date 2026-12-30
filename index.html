@@ -5216,9 +5216,79 @@ window.fx = (() => {
 })();
 
 </script><script>
+// Host and guests make outbound connections to the same room service.
+(()=>{
+  const hosted=location.origin==='https://hankpuyang.github.io';
+  const endpoint=hosted?'wss://iron-hollow-rooms.onrender.com/rooms':window.IronRelayURL;
+  if(!endpoint)return;
+  class Events {
+    constructor(){this.handlers=new Map()}
+    on(key,fn){if(!this.handlers.has(key))this.handlers.set(key,[]);this.handlers.get(key).push(fn);return this}
+    emit(key,data){for(const fn of this.handlers.get(key)||[])fn(data)}
+  }
+  class Channel extends Events {
+    constructor(peer,id){
+      super();this.owner=peer;this.id=id;this.open=false;this.label='arena';this.dataChannel=peer.socket;
+    }
+    send(msg){if(this.open)this.owner.post(['data',this.id,msg])}
+    close(){
+      if(this.closed)return;
+      this.owner.post(['close',this.id]);this.finish();
+    }
+    finish(){
+      if(this.closed)return;
+      this.closed=true;this.open=false;this.owner.channels.delete(this.id);this.emit('close');
+    }
+  }
+  class RoomPeer extends Events {
+    constructor(key){
+      super();this.key=key;this.channels=new Map();
+      this.socket=new WebSocket(endpoint);
+      const host=key&&!key.startsWith('ih1944-guest-');
+      this.socket.onopen=()=>{if(host)this.post(['host',key]);else this.emit('open')};
+      this.socket.onmessage=e=>{
+        if(this.destroyed)return;
+        const [event,id,payload]=JSON.parse(e.data);
+        if(event==='error'){this.emit('error',{type:id});return}
+        if(event==='open'){this.emit('open',key);return}
+        if(event==='guest'||event==='connected'){
+          const channel=event==='guest'?new Channel(this,id):this.pending;
+          if(!channel||channel.closed)return;
+          channel.id=id;this.channels.set(id,channel);
+          if(host)this.emit('connection',channel);
+          if(!channel.closed){channel.open=true;channel.emit('open')}
+          return;
+        }
+        const channel=this.channels.get(id);
+        if(event==='data')channel?.emit('data',payload);
+        if(event==='left')channel?.finish();
+      };
+      this.socket.onclose=()=>this.destroy();
+    }
+    connect(key){
+      this.pending=new Channel(this,0);this.post(['join',key]);return this.pending;
+    }
+    post(msg){
+      if(this.socket.readyState!==WebSocket.OPEN)return;
+      if(this.socket.bufferedAmount>1024*1024){this.destroy();return}
+      this.socket.send(JSON.stringify(msg));
+    }
+    destroy(){
+      if(this.destroyed)return;
+      this.destroyed=true;this.socket.close();
+      for(const c of this.channels.values())c.finish();
+      this.emit('close');
+    }
+  }
+  window.RoomPeer=RoomPeer;
+})();
+
+
+</script><script>
 // Iron Hollow room transport. One explicit connection at a time. No automatic rejoin.
 window.RoomTransport=function RoomTransport(onMessage,onStatus) {
   'use strict';
+  const relay=!!window.RoomPeer;
   const prefix='ih1944-v2-',codeRE=/^[A-HJ-NP-Z2-9]{6}$/;
   const nextNonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
   const allowed=new Set(['ready','pose','shot','grenade','leave']);
@@ -5281,7 +5351,7 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
   }
   function direct(){
     clear();kind='direct';ready=true;
-    status('connected','Direct rooms');
+    status('connected',relay?'Internet rooms':'Direct rooms');
   }
   function failure(s,message) {
     if(!s.live())return;
@@ -5384,13 +5454,14 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
       s.open=true;ready=true;
       s.local=local;
       s.every(()=>match.tick(),50);watch(s);
-      status('connected',local?'Local tabs only · signaling offline':quick?'Quick Play · hosting public lobby':'Direct host connected');
+      status('connected',local?'Local tabs only · signaling offline':quick?'Quick Play · hosting public lobby':(relay?'Internet host connected':'Direct host connected'));
       for(const msg of queued)if(s.live())onMessage(msg);
       queued.length=0;
     }
     // Keep the room and its local players alive during signaling outages.
     function offline() {
       if(!s.live())return;
+      if(relay&&!s.open){failure(s,'Internet server unavailable. Try again in a moment.');return}
       if(!s.open)open(true);
       else if(!s.local){
         s.local=true;
@@ -5406,15 +5477,15 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
         if(s.local)offline();
       },(s.recoveryCount=(s.recoveryCount||0)+1)===1?1100:6000);
     }
-    s.timeout=s.later(offline,10000);
+    s.timeout=s.later(offline,relay?85000:10000);
     function register(){
     try{
-      const peer=s.peer=new Peer(key,{secure:true,debug:0});
+      const peer=s.peer=new (window.RoomPeer||Peer)(key,{secure:true,debug:0});
       peer.on('open',()=>{
         if(!s.live()||s.peer!==peer)return;
         s.recoveryCount=0;
         if(!s.open)open(false);
-        else if(s.local){s.local=false;status('connected','Direct host connected')}
+        else if(s.local){s.local=false;status('connected',(relay?'Internet host connected':'Direct host connected'))}
       });
       peer.on('connection',conn=>{
         if(!s.live()||s.local||conn.label!=='arena'||s.links.size>=6){conn.close();return;}
@@ -5470,7 +5541,7 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
         if(msg.t==='joined'&&!s.open){
           if(msg.code!==code||typeof msg.id!=='string'){link.close();return;}
           clearTimeout(s.timeout);s.open=true;ready=true;s.send=out=>link.send(out);
-          watch(s);status('connected',m.t==='quick'?'Quick Play · joined public lobby':local?'Direct room · local tab':'Direct room connected');
+          watch(s);status('connected',m.t==='quick'?'Quick Play · joined public lobby':local?'Direct room · local tab':(relay?'Internet room connected':'Direct room connected'));
         }
         if(s.live()&&s.open)onMessage(msg);
       };
@@ -5483,7 +5554,7 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
       s.bus?.close();
       if(s.link){const probe=s.link;s.link=null;probe.close();}
       try{
-        const peer=s.peer=new Peer('ih1944-guest-'+n,{secure:true,debug:0});
+        const peer=s.peer=new (window.RoomPeer||Peer)('ih1944-guest-'+n,{secure:true,debug:0});
         peer.on('open',()=>{
           if(!s.live())return;
           const conn=peer.connect(key,{label:'arena',serialization:'json',reliable:true});
@@ -5492,13 +5563,14 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
         });
         peer.on('connection',c=>c.close());
         peer.on('error',e=>{
-          if(!s.open)lost(e.type==='peer-unavailable'?'Room not found. Ask the host to keep the Free For All lobby open and check for “Direct host connected”.':'Direct connection unavailable. Check your network.');
+          if(e.type==='full'){failure(s,'This room is full.');return}
+          if(!s.open)lost(e.type==='peer-unavailable'?relay?'Room not found. Check the Free For All code and keep the host lobby open.':'Room not found. Ask the host to keep the Free For All lobby open and check for “Direct host connected”.':'Direct connection unavailable. Check your network.');
         });
         peer.on('close',()=>lost());
       }catch{lost('Room not found locally and direct signaling is offline.');}
     }
-    s.timeout=s.later(()=>lost('Room timed out. Try another network or use the same game server.'),m.retry?16000:12500);
-    if(m.found){remote();return;}
+    s.timeout=s.later(()=>lost('Room timed out. Try another network or use the same game server.'),relay?85000:m.retry?16000:12500);
+    if(m.found||relay){remote();return;}
     try{
       s.bus=new BroadcastChannel(key);
       guest(wrap(s,new BroadcastChannel(key+'-'+n),true),true);
@@ -5523,7 +5595,7 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
     }
     if(m.t==='create'||m.t==='join'){
       const s=session('direct');
-      status('connecting',m.t==='create'?'Opening direct room…':'Contacting room host…');
+      status('connecting',relay?'Connecting to internet server…':m.t==='create'?'Opening direct room…':'Contacting room host…');
       if(m.t==='create')host(s,m);else join(s,m);
     }
   }
@@ -6365,10 +6437,15 @@ window.Net=(()=>{
       message(msg);
       if(active){IH.menu(true);Hub.go('online');message(msg)}
       $('#lobby').hidden=true;$('#rooms').hidden=false;
-      if(!direct||!ws.ready){ws.direct();message(msg+' Direct rooms are available.')}
+      if(!direct||!ws.ready){ws.direct();message(msg+(window.RoomPeer?' Internet rooms are available.':' Direct rooms are available.'))}
     }
   }
   function open(){
+    if(window.RoomPeer&&location.origin==='https://hankpuyang.github.io'&&!opened){
+      fetch('https://iron-hollow-rooms.onrender.com/health',{mode:'no-cors',credentials:'omit',cache:'no-store'}).catch(()=>{});
+      $('#peerMode').textContent='USE INTERNET ROOMS';
+      $('#directTip').textContent='Join from any Wi-Fi using a Free For All code or invite link. The server may take a minute to wake up.';
+    }
     $('#roomRegion').value=profile.region;$('#roomRegion').onchange();
     if(!opened){
       opened=true;$('#endpoint').value=localServer?serverURL:'';
@@ -6444,7 +6521,7 @@ window.Net=(()=>{
     $('#lobbyStatus').textContent='FREE FOR ALL   /   '+m.players.length+' OF 6';
     $('#lobbyPhoto').dataset.region=m.region;
     const allReady=guests.length&&guests.every(g=>g.ready);
-    $('#readyInfo').textContent=roomOnly?'Internet hosting unavailable. Only tabs in this browser can join. Keep this lobby open while we reconnect.':!guests.length?'Keep this tab open. Guests enter the code in Free For All and select Ready Up.':host?allReady?'Squad ready. First to 10 eliminations wins.':'Waiting for everyone to ready up.':me?.ready?'Ready. Waiting for the host to start.':'Ready up to join the fight.';
+    $('#readyInfo').textContent=roomOnly&&window.RoomPeer?'Reconnecting to the internet server. Wait before sharing your code.':roomOnly?'Internet hosting unavailable. Only tabs in this browser can join. Keep this lobby open while we reconnect.':!guests.length?'Keep this tab open. Guests enter the code in Free For All and select Ready Up.':host?allReady?'Squad ready. First to 10 eliminations wins.':'Waiting for everyone to ready up.':me?.ready?'Ready. Waiting for the host to start.':'Ready up to join the fight.';
     $('#ready').textContent=host?'START MATCH':me?.ready?'CANCEL READY':'READY UP';
     $('#ready').disabled=!!host&&!allReady;
     $('#invite').textContent=roomOnly||location.protocol==='file:'||ws.kind==='socket'&&$('#endpoint').value!==serverURL?'COPY ROOM CODE':'COPY INVITE LINK';
@@ -7073,15 +7150,15 @@ window.Pair=(()=>{
     if(!/^[A-Z0-9]{6}$/.test(code))return status('Enter all six characters.');
     close();api.guest=guest;
     config={region:$('#duoMap').value,rules:$('#duoRules').value};
-    $('#pairSetup').hidden=true;$('#pairCancel').hidden=false;status('Connecting…');
-    const key='ih-campaign-7-'+code,instance=peer=new Peer(guest?undefined:key,{secure:true,debug:0});
+    $('#pairSetup').hidden=true;$('#pairCancel').hidden=false;status(window.RoomPeer?'Connecting to internet server… First connection can take a minute.':'Connecting…');
+    const key='ih-campaign-7-'+code,instance=peer=new (window.RoomPeer||Peer)(guest?undefined:key,{secure:true,debug:0});
     function lost(reason){
       if(peer!==instance)return;
       const playing=api.active;close();
       if(playing){IH.menu();window.Hub?.toast?.('Host disconnected')}
       else status(typeof reason==='string'?reason:'Connection closed. Check your code and network.');
     }
-    timer=setTimeout(lost,24000);
+    timer=setTimeout(lost,window.RoomPeer?85000:24000);
     function bind(c){
       if(peer!==instance){c.close();return}
       const id=guest?0:[1,2,3].find(n=>!links.has(n));
@@ -7115,7 +7192,7 @@ window.Pair=(()=>{
         else if(api.active)api.ondata?.(m,id);
       });
     }
-    instance.on('error',e=>{if(!api.active||guest||e.type==='server-error')lost()});
+    instance.on('error',e=>{if(!api.active||guest||e.type==='server-error')lost(e.type==='full'?'This squad is full.':e.type==='peer-unavailable'?'Squad not found. Check the campaign code.':undefined)});
     instance.on('close',lost);
     instance.on('connection',c=>guest?c.close():bind(c));
     instance.on('open',()=>{
