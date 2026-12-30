@@ -4979,16 +4979,17 @@ window.fx = (() => {
 // Iron Hollow FFA. The WebSocket and browser hosts use the same game rules.
 (() => {
   'use strict';
-  const MAX=6, GOAL=10, ROUND=300000, RESPAWN=3000, PROTECT=2250;
+  const MAX=6, GOAL=10, ROUND=300000, RESPAWN=3000, PROTECT=4000;
   const QUICK=Object.freeze({normandy:'NRMD44',ardennes:'ARDN44',rhineland:'RHNE44',cotentin:'CTNT44',holland:'HLND44',aachen:'AACH44'});
   const GUNS=[[64,285],[34,93],[48,195],[47,140],[115,1150]];
+  // Reachable diagonal corners first. The Rhine bridge narrows to x +/-7.
   const SPAWNS={
-    normandy:[[0,33.5],[-1.45,16],[-2.9,-8],[5.4,-32],[-4,-39],[3.9,-12],[.45,5],[.1,-46]],
-    ardennes:[[0,33.5],[-.2,14],[1,-5.6],[-4.8,-31],[-1.4,-42.4],[9.2,-11],[-7.1,12],[2.3,-29]],
-    rhineland:[[0,33.5],[1.2,19],[-2.2,-5.4],[5.4,-35.9],[-5.8,-43.9],[-7.1,-9.6],[8.7,9],[1.6,-28.9]],
-    cotentin:[[0,33.5],[1,13],[-15,-20],[-8,-37],[12,-11],[18,-32],[8,16],[-19,11]],
-    holland:[[0,33.5],[5,16],[-11,-20],[1,-42],[13,-29],[-6,-2],[22,5],[-20,25]],
-    aachen:[[0,33.5],[3,16],[-7,-15],[14,-35],[-15,-47],[4,-30],[-16,12],[16,17]]
+    normandy:[[-23,35],[23.5,-46.5],[23,35],[-23,-51],[-23,-13.5],[23,-8]],
+    ardennes:[[-23,35],[23,-51],[23,35],[-22,-51],[-23,-9.5],[23,-8]],
+    rhineland:[[-23,35],[6,-51],[23,35],[-6,-41.5],[-23,-10.5],[21,-6.5]],
+    cotentin:[[-23,35],[23,-51],[23,35],[-9,-51],[-23,-6.5],[23,-8]],
+    holland:[[-23,35],[23,-51],[23,35],[-23,-51],[-23,-8],[19.5,-8]],
+    aachen:[[-18,35],[23,-49.5],[21,35],[-23,-51],[-19,-8],[20.5,-8]]
   };
   // Generated from buildField's collision boxes. Centimetres [left,right,front,back,height].
   const COVER={"normandy":[
@@ -5037,14 +5038,14 @@ window.fx = (() => {
   function pickSpawn(room,p) {
     const foes=Array.from(room.members).filter(q=>q!==p&&q.hp>0);
     let best=-Infinity,spot=SPAWNS[room.region][0];
-    for(const pt of SPAWNS[room.region]){
+    for(const pt of SPAWNS[room.region].slice(0,room.members.size<=2?2:MAX)){
       const [x,z]=pt;
       let nearest=99,safety=0;
       for(const q of foes){
         const d=Math.hypot(q.x-x,q.z-z);
         if(d<nearest){nearest=d;safety=clear(room.region,x,z,q.x,q.z,1.6,1.6)?0:5;}
       }
-      const score=Math.min(22,nearest)-Math.max(0,nearest-32)*.37+safety+Math.random()*2;
+      const score=nearest+(room.members.size>2?safety:0);
       if(score>best){best=score;spot=pt;}
     }
     return spot;
@@ -5052,7 +5053,7 @@ window.fx = (() => {
   function spawn(p,[x,z],now,first=false) {
     if(first)Object.assign(p,{life:0,kills:0,deaths:0,weapon:0});
     Object.assign(p,{x,z,yaw:Math.atan2(-x,z+6),pitch:0,walk:0,crouch:0,jump:0,hp:100,life:p.life+1,
-      history:[],moveAt:now,budget:.9,deadUntil:0,shieldUntil:now+(first?4000:PROTECT),
+      ack:0,history:[],moveAt:now,budget:.9,deadUntil:0,shieldUntil:now+PROTECT,
       nextFire:now,lastShot:-Infinity,grenades:3,nextBlast:now+1200});
   }
   function orient(room,p) {
@@ -5065,6 +5066,12 @@ window.fx = (() => {
   function pose(room,p,m,now) {
     if(![m.x,m.z,m.yaw,m.pitch].every(finite)||Math.abs(m.yaw)>1e6||Math.abs(m.pitch)>1.58||
         Math.abs(m.x)>25.02||m.z<-53.02||m.z>37.02||!weapon(m.weapon))return;
+    if(m.life!==undefined&&m.life!==p.life)return;
+    if(m.seq!==undefined){
+      if(!Number.isSafeInteger(m.seq)||m.seq<=p.ack)return;
+      // Acknowledge processed input even if movement validation below rejects it.
+      p.ack=m.seq;
+    }
     p.yaw=m.yaw;p.pitch=m.pitch;p.weapon=m.weapon;p.crouch=unit(m.crouch);p.jump=unit(m.jump);p.walk=unit(m.walk);
     const d=Math.hypot(m.x-p.x,m.z-p.z);
     if(d<.0001)return;
@@ -5079,7 +5086,7 @@ window.fx = (() => {
   function framePlayer(p,now) {
     return {id:p.id,name:p.name,x:round(p.x),z:round(p.z),yaw:round(p.yaw),pitch:round(p.pitch),
       crouch:round(p.crouch),jump:round(unit(p.jump)),weapon:p.weapon,walk:round(p.walk),hp:p.hp,kills:p.kills,deaths:p.deaths,
-      respawn:Math.max(0,Math.ceil((p.deadUntil-now)/1000)),life:p.life,
+      respawn:Math.max(0,Math.ceil((p.deadUntil-now)/1000)),life:p.life,ack:p.ack,
       flash:round(unit(1-(now-p.lastShot)/100)),shield:round(Math.max(0,(p.shieldUntil-now)/1000))};
   }
   function send(p,msg) {
@@ -6398,6 +6405,23 @@ window.Net=(()=>{
   const state={open,leave,initArena,sync,hud,pose,send,id:null,code:'',region:'',playing:false,get inRoom(){return !!state.id}};
   let latest=null,lobby=null,roomOnly=false,opened=false,poseAt=0,lastLife=0,roster=[];
   let noticeTimer;
+  const pending=new Map();
+  let seq=0,checked=0,rejections=0;
+  function reconcile(p,me){
+    // Compare against the prediction at the host's tick, never today's position.
+    const sent=pending.get(me.ack);
+    if(!sent||me.ack<=checked)return;
+    checked=me.ack;
+    for(const key of pending.keys()){
+      if(key>checked)break;
+      pending.delete(key);
+    }
+    if(Math.hypot(me.x-sent.x,me.z-sent.z)<.002){rejections=0;return}
+    // Give a burst of bunched packets time to catch up before a real rollback.
+    if(++rejections<3)return;
+    p.x=me.x;p.z=me.z;
+    pending.clear();checked=seq;rejections=0;poseAt=0;
+  }
   const roleName=(id)=>lobby?.players.find(e=>e.id===id)?.name||'Soldier';
   const validCode=code=>/^[A-HJ-NP-Z2-9]{6}$/.test(code);
   function normalizeRoom(raw){
@@ -6576,11 +6600,12 @@ window.Net=(()=>{
     const me=latest?.players.find(q=>q.id===state.id);
     if(!me)return {ready:false,others:[]};
     const spawn=lastLife!==me.life,hit=!spawn&&me.hp<p.hp;
-    if(spawn||Math.hypot(me.x-p.x,me.z-p.z)>2.4){
+    if(spawn){
+      pending.clear();seq=checked=rejections=poseAt=0;
       p.x=me.x;p.z=me.z;
-      if(spawn){p.yaw=me.yaw;p.pitch=me.pitch||0;p.speed=p.sprint=p.crouch=p.jump=p.vy=0;p.y=1.62}
+      p.yaw=me.yaw;p.pitch=me.pitch||0;p.speed=p.sprint=p.crouch=p.jump=p.vy=0;p.y=1.62;
       lastLife=me.life;
-    }
+    }else if(me.hp)reconcile(p,me);
     p.hp=me.hp;let angle=p.yaw;
     const other=latest.players.filter(q=>q.id!==state.id);
     const out=[];
@@ -6612,7 +6637,9 @@ window.Net=(()=>{
   function pose(p,force=false){
     if(!state.playing||!latest||!p.hp||!force&&performance.now()<poseAt)return;
     poseAt=performance.now()+45;
-    send({t:'pose',x:p.x,z:p.z,yaw:p.yaw,pitch:p.pitch,crouch:p.crouch,jump:p.jump,weapon:p.weapon,walk:p.speed});
+    pending.set(++seq,{x:p.x,z:p.z});
+    if(pending.size>256)pending.delete(pending.keys().next().value);
+    send({t:'pose',seq,life:lastLife,x:p.x,z:p.z,yaw:p.yaw,pitch:p.pitch,crouch:p.crouch,jump:p.jump,weapon:p.weapon,walk:p.speed});
   }
   function hud(tab,p){
     const me=latest?.players.find(q=>q.id===state.id);
