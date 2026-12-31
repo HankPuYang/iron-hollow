@@ -559,7 +559,7 @@ input#listed{height:20px}
 <section id="briefing" class="panel" hidden><small>SAINT-AUBIN, FRANCE &nbsp; / &nbsp; JUNE 1944</small><h2>MISSION BRIEFING</h2>
 <p>Enemy infantry hold the road through Saint-Aubin. Clear the village sector by sector and seize the radio post before reinforcements arrive.</p>
 <div id="briefRoutes"></div>
-<p>Command both soldiers with 3 to attack, 4 to defend your position or 5 to follow you. Press B near a downed player and stay close for 2.2 seconds to revive them with one bandage. Clear each patrol and hold the flag. Walk over supply carriers for ammunition or bandages. Press E near an ordinary fallen soldier to swap weapons. Each capture saves a checkpoint. In Realism, press B or tap the bandage icon to restore 45 health. Shooting, sprinting or taking damage cancels treatment. A plus marks a bandage and three bars mark ammunition. Realism carries supplies across sectors.</p><p id="bossBrief"></p>
+<p>Command both soldiers with 3 to attack, 4 to defend your position or 5 to follow you. Press B near a downed player and stay close for 2.2 seconds to revive them with one bandage. Clear each patrol and hold the flag. Walk over fallen supply carriers for grenades (G), ammunition (III) or bandages (+). Press E near an ordinary fallen soldier to swap weapons. Each capture saves a checkpoint. In Realism, press B or tap the bandage icon to restore 45 health. Shooting, sprinting or taking damage cancels treatment. A plus marks a bandage and three bars mark ammunition. Realism carries supplies across sectors.</p><p id="bossBrief"></p>
 <div class="kit">M1 GARAND &nbsp; / &nbsp; THOMPSON &nbsp; / &nbsp; 3 GRENADES</div></section>
 <section id="pausePanel" class="panel short" hidden><small>IRON HOLLOW &nbsp; / &nbsp; 1944–45</small><h2>PAUSED</h2><button id="resume" class="gold">RESUME</button><button data-panel="keysPanel" class="plain">CONTROLS</button><button data-panel="options" class="plain">SETTINGS</button><button class="plain quit">MAIN MENU</button></section>
 <section id="result" class="panel short" hidden><small></small><h2></h2><div id="stats"></div><button class="gold" id="retry"></button><button class="outline" id="nextBattle" hidden>NEXT BATTLE</button><button class="plain quit">MAIN MENU</button></section>
@@ -8203,9 +8203,15 @@ window.Pair=(()=>{
     f.y=1.62-.73*f.crouch+f.jump;f.ready=true;
     if(f.hp>0)f.dead=0;
   }
+  // One carrier per sector and a second in the boss sector. Each player loots independently.
+  function grenadeAvailable(e){
+    return (e.id===0||(e.id===4&&stage===stages.length-1))&&p.gren<(realism?2:3);
+  }
   function loot(e){
     if(p.hp<=0||e.boss||e.looted||dist(e,p)>1.85||!clearShot(cam.position,V(e.x,.48,e.z)))return;
-    if(e.id===2&&(realism||duo.active)&&p.bandages<3){
+    if(grenadeAvailable(e)){
+      p.gren++;e.looted=true;announce('+1 GRENADE','FIELD PICKUP',1);
+    }else if(e.id===2&&(realism||duo.active)&&p.bandages<3){
       p.bandages++;e.looted=true;announce('+1 BANDAGE','MEDIC',1);
     }else if(e.id%2===1){
       const i=[p.weapon,...loadout].find(j=>p.bag[j]<cap(j));
@@ -8237,10 +8243,11 @@ window.Pair=(()=>{
       if(u.hp>0)continue;
       const d=u.dot,med=u.id===2&&(realism||duo.active)&&p.bandages<3,ammo=u.id%2&&loadout.some(j=>p.bag[j]<cap(j));
       d.hidden=true;
-      if(u.boss||u.looted||(!med&&!ammo)||dist(u,p)>14)continue;
+      const grenade=grenadeAvailable(u);
+      if(u.boss||u.looted||(!med&&!ammo&&!grenade)||dist(u,p)>14)continue;
       const pos=V(u.x,.64,u.z);if(!clearShot(cam.position,pos))continue;
       pos.project(cam);if(pos.z<0||pos.z>1)continue;
-      d.className='supply';d.textContent=med?'+':'III';d.hidden=false;
+      d.className='supply';d.textContent=grenade?'G':med?'+':'III';d.hidden=false;
       d.style.left=(pos.x+1)*50+'%';d.style.top=(1-pos.y)*50+'%';
     }
     const e=!online&&nearby();$('#takeGun').hidden=!e;
