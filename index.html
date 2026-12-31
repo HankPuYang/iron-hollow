@@ -484,6 +484,27 @@ input#listed{height:20px}
 }
 
 #pings i.playerTag.redTeam{color:#ffc1ab;border-color:#ff8165;background:#391b18df}
+
+#teamPick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+#teamPick[hidden]{display:none}
+#teamPick button{justify-content:center;text-align:center;background:#142c39;color:#a3dfff;border:1px solid currentColor;min-height:42px;font-size:clamp(14px,1.2vw,20px);letter-spacing:.04em;font-weight:700}
+#teamPick #pickRed{background:#361e1c;color:#ffac9a}
+#teamPick button[aria-pressed=true]{opacity:1;box-shadow:inset 0 -4px currentColor;cursor:default}
+#teamPick button:enabled:hover{filter:brightness(1.42)}
+#lobby #roster{overflow-y:auto;min-height:108px;scrollbar-width:thin;flex:1 1 auto}
+#lobby #roster .row{padding:.34em 4px;overflow-wrap:anywhere;font:600 clamp(13px,1.8vh,18px) Barlow,sans-serif}
+#lobby #roster .row strong{font-size:.82em;flex:none}
+#lobby #roster .red strong{color:#ffb09e}
+#lobby #roster .blue strong{color:#9ddfff}
+#stats{max-height:48vh;overflow:auto}
+#scoreboard{font-size:clamp(11px,2.15vh,19px)}
+#hud.teamBoard:has(#radar.expanded) #lootLegend{display:none}
+#hud.teamBoard #radar.expanded{left:26%;width:min(44vw,66vh)}
+#hud.teamBoard:has(#radar.expanded) #scoreboard{top:48%;left:74%;transform:translate(-50%,-50%);font-size:clamp(10px,1.85vh,18px);max-width:48vw}
+@media(max-aspect-ratio:1/1){
+ #hud.teamBoard #radar.expanded{left:50%;top:28%;width:min(68vw,38vh)}
+ #hud.teamBoard:has(#radar.expanded) #scoreboard{left:50%;top:72%;max-width:96vw;line-height:1.35;font-size:clamp(10px,1.55vh,15px)}
+}
 </style>
 
 </head>
@@ -575,13 +596,13 @@ input#listed{height:20px}
 </section><section id="createBox" class="netPanel"><div id="serverArt" class="photo"></div><div class="pad"><h3>HOST A MATCH</h3>
 <label class="entry">BATTLEFIELD<select id="roomRegion"></select></label><label class="entry">MAP SIZE<select id="roomSize"><option value="compact">Compact · 50 × 90 m</option><option value="standard" selected>Standard · 66 × 136 m</option><option value="large">Large · 80 × 182 m</option></select></label>
 <label class="entry">RULES<select id="roomRules"><option value="classic">Classic FFA</option><option value="race">Gun Race</option><option value="tdm">Team Deathmatch</option><option value="ctf">Capture the Flag</option></select></label>
-<div class="botControls"><label>BOTS<select id="botCount"><option value="0">Off</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>DIFFICULTY<select id="botLevel"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label></div>
-<small id="botHint">Six slots total · Players replace bots</small>
+<div class="botControls"><label>BOTS<select id="botCount"><option value="0">Off</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option></select></label><label>DIFFICULTY<select id="botLevel"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label></div>
+<small id="botHint">12 slots total · Players replace bots</small>
 <label class="entry" id="listingToggle">PUBLIC LOBBY<input type="checkbox" id="listed" checked></label>
 <p id="ruleHint">First to 10 eliminations or most kills in five minutes. Quick Match uses Compact Classic.</p><small id="hostType">PRIVATE ROOM</small>
 <button class="gold" id="create"><svg><use href="#squad"/></svg>CREATE LOBBY</button></div></section></div>
 <div id="lobby" class="multiGrid" hidden><section class="netPanel"><small id="codeScope">VERSUS ROOM CODE</small><h3><button id="copyCode" title="Copy code"><span></span><svg><use href="#copy"/></svg></button></h3><div id="roster"></div><button id="invite" class="outline">COPY INVITE LINK</button></section>
-<section id="matchOptions" class="netPanel"><div class="photo" id="lobbyPhoto"></div><div class="pad"><small id="lobbyStatus"></small><h3 id="lobbyTitle"></h3><p id="readyInfo"></p><button id="ready" class="gold"></button><button class="textButton" id="exitRoom">LEAVE ROOM</button></div></section></div>
+<section id="matchOptions" class="netPanel"><div class="photo" id="lobbyPhoto"></div><div class="pad"><small id="lobbyStatus"></small><h3 id="lobbyTitle"></h3><div id="teamPick" hidden role="group" aria-label="Choose your team"><button id="pickBlue" aria-pressed="false">BLUE</button><button id="pickRed" aria-pressed="false">RED</button></div><p id="readyInfo"></p><button id="ready" class="gold"></button><button class="textButton" id="exitRoom">LEAVE ROOM</button></div></section></div>
 <div id="netInfo" role="status"></div></section>
 <footer id="footer"><button id="homeBack" data-page="play" hidden><span class="keycap">ESC</span>BACK</button><button data-panel="keysPanel"><svg><use href="#keys"/></svg>CONTROLS</button><button id="brief" data-panel="briefing"><svg><use href="#file"/></svg>MISSION BRIEFING</button>
 <button id="recordBtn" data-panel="record"><svg><use href="#rank"/></svg><span><b id="rankName">PRIVATE</b><i><i></i></i></span><span id="xp"></span></button></footer>
@@ -5275,7 +5296,7 @@ window.fx = (() => {
 // Iron Hollow FFA. The WebSocket and browser hosts use the same game rules.
 (() => {
   'use strict';
-  const MAX=6, GOAL=10, ROUND=300000, RESPAWN=3000, PROTECT=4000;
+  const MAX=12, GOAL=10, ROUND=300000, RESPAWN=3000, PROTECT=4000;
   const QUICK=Object.freeze({normandy:'NRMD44',ardennes:'ARDN44',rhineland:'RHNE44',cotentin:'CTNT44',holland:'HLND44',aachen:'AACH44'});
   const GUNS=[[64,285],[34,93],[48,195],[47,140],[115,1150],[39,133],[32,110]];
   // Reachable diagonal corners first. The Rhine bridge narrows to x +/-7.
@@ -5288,9 +5309,10 @@ window.fx = (() => {
     aachen:[[-18,35],[23,-49.5],[21,35],[-23,-51],[-19,-8],[20.5,-8]]
   };
   const SIZES={compact:{l:-25,r:25,t:-53,b:37},standard:{l:-33,r:33,t:-99,b:37},large:{l:-40,r:40,t:-145,b:37}};
-  const EXTENDED={"standard":{"normandy":[[-30,34],[30,-96],[30,34],[-30,-97],[-30,-31],[30,-31]],"ardennes":[[-30,34],[30,-96],[30,34],[-30,-96],[-30,-31],[30,-31]],"rhineland":[[-30,34],[30,-96],[30,34],[-30,-96],[-30,-22],[17,-22]],"cotentin":[[-32,34],[30,-96],[25,34],[-30,-96],[-30,-31],[30,-31]],"holland":[[-30,34],[30,-96],[30,34],[-30,-96],[-30,-28],[30,-31]],"aachen":[[-30,25],[23,-96],[30,26],[-30,-96],[-30,-26],[30,-27]]},"large":{"normandy":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-54],[37,-54]],"ardennes":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-54],[37,-54]],"rhineland":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-74],[37,-74]],"cotentin":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-57],[37,-57]],"holland":[[-37,34],[37,-141],[37,34],[-37,-142],[-37,-54],[37,-54]],"aachen":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-54],[37,-54]]}};
+  const EXTENDED={"compact":{"normandy":[[-23,35],[23.5,-46.5],[23,35],[-23,-51],[-23,-13.5],[23,-8],[-2,11],[-1,-32],[0,36],[-24,9],[19,14],[1,-10]],"ardennes":[[-23,35],[23,-51],[23,35],[-22,-51],[-23,-9.5],[23,-8],[0,14],[0,-30],[-1,36],[-24,13],[1,-52],[22,14]],"rhineland":[[-23,35],[6,-51],[23,35],[-6,-41.5],[-23,-10.5],[21,-6.5],[-1,14],[0,-18],[0,36],[24,14],[-24,18],[-11,1]],"cotentin":[[-23,35],[23,-51],[23,35],[-9,-51],[-23,-6.5],[23,-8],[0,14],[1,-25],[-24,-31],[-1,36],[22,14],[22,-29]],"holland":[[-23,35],[23,-46],[23,35],[-23,-46],[-23,-8],[19.5,-8],[0,15],[0,-29],[-21,13],[-2,36],[-1,-6],[4,-52]],"aachen":[[-18,35],[23,-49.5],[21,35],[-23,-51],[-19,-8],[20.5,-8],[0,-31],[-1,13],[20,14],[-1,-52],[1,-11],[24,-27]]},"standard":{"normandy":[[-30,34],[30,-96],[30,34],[-30,-97],[-30,-31],[30,-31],[0,2],[0,-61],[-32,-63],[32,-63],[-32,1],[32,1]],"ardennes":[[-30,34],[30,-96],[30,34],[-30,-96],[-30,-31],[30,-31],[0,2],[0,-63],[-32,1],[32,1],[-32,-64],[32,-64]],"rhineland":[[-30,34],[30,-96],[30,34],[-30,-96],[-30,-22],[17,-22],[0,-63],[0,12],[0,-94],[32,3],[-28,6],[-6,-36]],"cotentin":[[-32,34],[30,-96],[25,34],[-30,-96],[-30,-31],[30,-31],[0,-63],[-3,2],[32,2],[-32,-64],[32,-64],[0,-28]],"holland":[[-30,34],[30,-96],[30,34],[-30,-96],[-30,-28],[30,-31],[-2,-62],[-1,3],[32,2],[32,-63],[-32,3],[0,-93]],"aachen":[[-30,25],[23,-96],[30,26],[-30,-96],[-30,-26],[30,-27],[-1,-59],[0,0],[0,36],[32,-66],[-32,-62],[1,-30]]},"large":{"normandy":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-54],[37,-54],[0,-10],[0,-98],[-39,-6],[39,-6],[-39,-94],[39,-94]],"ardennes":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-54],[37,-54],[0,-98],[2,-10],[-39,-7],[39,-94],[-39,-101],[0,28]],"rhineland":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-74],[37,-74],[0,-20],[0,-108],[-39,-7],[39,-7],[0,-60],[1,19]],"cotentin":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-57],[37,-57],[0,-11],[0,-99],[-39,-17],[39,-17],[-39,-102],[39,-102]],"holland":[[-37,34],[37,-141],[37,34],[-37,-142],[-37,-54],[37,-54],[0,-10],[-1,-98],[39,-95],[-39,-6],[39,-6],[-39,-93]],"aachen":[[-37,34],[37,-142],[37,34],[-37,-142],[-37,-54],[37,-54],[0,-10],[0,-98],[-39,-6],[39,-6],[-39,-94],[39,-103]]}};
   const ladder=[1,2,5,3,6,0,4];
-  const starts=r=>r.size==='compact'?SPAWNS[r.region]:EXTENDED[r.size][r.region];
+  const BASES={"compact":{"normandy":[[[-23,35],[-20,33],[-23,31],[-18,36],[-17,31],[-15,34]],[[23.5,-46.5],[24,-43],[24,-50],[18,-42],[18,-38],[14,-42]]],"ardennes":[[[-23,35],[-20,33],[-23,31],[-18,36],[-20,29],[-17,31]],[[23,-51],[21,-48],[19,-52],[24,-46],[17,-49],[19,-44]]],"rhineland":[[[-23,35],[-20,33],[-23,31],[-18,36],[-20,29],[-17,31]],[[6,-51],[6,-47],[2,-51],[4,-44],[-2,-50],[-1,-43]]],"cotentin":[[[-23,35],[-20,33],[-23,31],[-18,36],[-20,29],[-17,31]],[[23,-51],[24,-47],[24,-43],[24,-39],[24,-49],[24,-45]]],"holland":[[[-23,35],[-20,33],[-23,31],[-17,35],[-20,29],[-17,31]],[[23,-46],[21,-43],[19,-46],[24,-41],[17,-43],[19,-40]]],"aachen":[[[-18,35],[-15,33],[-18,31],[-13,36],[-15,29],[-12,31]],[[23,-49.5],[23,-46],[20,-52],[19,-48],[20,-44],[16,-50]]]},"standard":{"normandy":[[[-30,34],[-27,36],[-27,32],[-32,31],[-29,29],[-24,34]],[[30,-96],[28,-93],[32,-93],[26,-96],[30,-90],[24,-93]]],"ardennes":[[[-30,34],[-27,36],[-27,32],[-32,31],[-29,29],[-24,34]],[[30,-96],[28,-93],[32,-93],[27,-98],[25,-95],[25,-91]]],"rhineland":[[[-30,34],[-27,36],[-27,32],[-32,31],[-29,29],[-24,34]],[[30,-96],[32,-93],[30,-90],[32,-87],[30,-84],[27,-82]]],"cotentin":[[[-32,34],[-32,30],[-24,34],[-32,26],[-24,30],[-21,36]],[[30,-96],[28,-93],[32,-93],[27,-98],[25,-95],[30,-90]]],"holland":[[[-30,34],[-27,32],[-32,31],[-25,35],[-29,29],[-25,29]],[[30,-96],[28,-93],[32,-93],[27,-98],[25,-95],[30,-90]]],"aachen":[[[-30,25],[-27,23],[-32,22],[-29,20],[-24,25],[-25,20]],[[23,-96],[21,-93],[20,-98],[18,-95],[23,-90],[18,-91]]]},"large":{"normandy":[[[-37,34],[-34,36],[-34,32],[-37,30],[-31,34],[-34,28]],[[37,-142],[35,-139],[39,-139],[34,-144],[32,-141],[37,-136]]],"ardennes":[[[-37,34],[-34,36],[-34,32],[-39,31],[-36,29],[-31,34]],[[37,-142],[39,-139],[33,-142],[36,-137],[32,-138],[30,-144]]],"rhineland":[[[-37,34],[-34,36],[-34,32],[-39,31],[-36,29],[-30,34]],[[37,-142],[35,-139],[39,-139],[34,-144],[32,-141],[37,-136]]],"cotentin":[[[-37,34],[-35,31],[-39,31],[-34,36],[-32,33],[-37,28]],[[37,-142],[35,-139],[39,-139],[34,-144],[32,-141],[37,-136]]],"holland":[[[-37,34],[-34,32],[-39,31],[-32,35],[-36,29],[-32,29]],[[37,-141],[35,-138],[39,-138],[34,-143],[32,-140],[37,-135]]],"aachen":[[[-37,34],[-35,31],[-39,31],[-34,36],[-37,28],[-34,26]],[[37,-142],[35,-139],[39,-139],[33,-142],[37,-136],[31,-139]]]}};
+  const starts=r=>EXTENDED[r.size][r.region];
   // Generated from buildField's collision boxes. Centimetres [left,right,front,back,height].
   const COVER={"normandy":[
     [-1350,-650,2500,3300,200],[800,1600,2400,3200,200],[-1500,-700,1750,2450,200],[1000,1800,1650,2350,200],[-1400,-600,150,850,200],[650,1550,0,800,200],[-1500,-700,-800,0,200],[900,1700,-900,-100,200],[850,1750,-2400,-1600,200],[1150,2050,-3300,-2500,200],[-2150,-1250,-4050,-3350,200],[-1550,-650,-5050,-4350,200],[-50,850,-5500,-4700,200],[1200,2200,-5200,-4400,200],[1950,2650,-4150,-3250,200],[-2750,-1850,-1200,-400,200],[-2650,-1950,50,750,200],[2000,2800,-50,650,200],[-2700,-1700,2250,2950,200],[2100,2900,1650,2550,200],[1850,2550,-1900,-1100,200],[-400,400,-7100,-6300,200],[-1650,-750,-3200,-1600,200],[-550,-190,2569,2632,100],[459,522,2320,2680,100],[86,374,1768,1832,100],[-591,-528,1320,1680,100],[420,780,969,1032,100],[-370,-10,669,732,100],[369,432,-180,180,100],[-700,-340,-631,-568,100],[254,686,-1031,-968,100],[-1080,-720,-1331,-1268,100],[-1944,-1656,-1431,-1368,100],[-390,-30,-2032,-1968,100],[334,766,-2531,-2468,100],[-432,-368,-3244,-2956,100],[-150,210,-3531,-3468,100],[720,1080,-3931,-3868,100],[-80,280,-4431,-4368,100],[1156,1444,-3331,-3268,100],[-1680,-1320,969,1032,100],[347,453,2647,2753,99],[347,453,2647,2753,199],[-523,-417,2447,2553,99],[-623,-517,2447,2553,99],[347,453,1747,1853,99],[-533,-427,847,953,99],[-533,-427,847,953,199],[-633,-527,847,953,99],[547,653,-53,53,99],[-573,-467,-553,-447,99],[-573,-467,-553,-447,199],[-463,-357,-553,-447,99],[747,853,-1053,-947,99],[747,853,-1153,-1047,99],[-553,-447,-2253,-2147,99],[-553,-447,-2253,-2147,199],[-553,-447,-2353,-2247,99],[747,853,-2353,-2247,99],[-353,-247,-3553,-3447,99],[747,853,-3853,-3747,99],[747,853,-3853,-3747,199],[-1853,-1747,1747,1853,99],[1247,1353,847,953,99],[2047,2153,-2753,-2647,99],[-355,-204,2025,2176,148],[495,646,1525,1676,148],[-876,-724,1025,1176,148],[275,426,-575,-424,148],[145,296,-1775,-1624,148],[-175,-24,-2775,-2624,148],[1325,1476,-3676,-3524,148],[-876,-724,-3476,-3324,148],[566,904,1110,1690,200],[68,392,-3090,-2510,200],[548,572,2288,2312,200],[548,572,688,712,200],[548,572,-912,-888,200],[548,572,-2512,-2488,200],[548,572,-4112,-4088,200],[548,572,-5712,-5688,200],[1020,1180,-4380,-4220,200],[3533,3585,2359,2411,200],[2877,2929,-1602,-1550,200],[3950,4002,-447,-395,200],[3246,3298,-4550,-4498,200],[-3555,-3503,826,878,200],[2948,3000,-646,-594,200],[-3978,-3926,3076,3128,200],[3253,3305,-3067,-3015,200],[3058,3110,2264,2316,200],[-3154,-3102,954,1006,200],[3699,3751,2603,2655,200],[3169,3221,-3682,-3630,200],[3823,3875,-4897,-4845,200],[3573,3625,-223,-171,200],[-3445,-3393,-968,-916,200],[-3082,-3030,185,237,200],[3941,3993,1626,1678,200],[-3051,-2999,-789,-737,200],[-3146,-3094,-4133,-4081,200],[3819,3871,3400,3452,200],[-3536,-3484,-5915,-5863,200],[-3141,-3089,-6494,-6442,200],[3647,3699,1847,1899,200],[-3962,-3910,2289,2341,200],[3890,3942,3279,3331,200],[-3896,-3844,1325,1377,200],[3112,3164,2658,2710,200],[3352,3404,3260,3312,200],[-1213,-1161,-6351,-6299,200],[1230,1282,-5870,-5818,200],[1446,1498,-6245,-6193,200],[-2187,-2135,-6160,-6108,200],[-2451,-2399,-6059,-6007,200],[-731,-679,-6197,-6145,200],[1909,1961,-5991,-5939,200],[-626,-574,1774,1826,200],[-626,-574,3274,3326,200],[674,726,3174,3226,200],[-1826,-1774,1674,1726,200],[1774,1826,974,1026,200],[774,826,774,826,200],[-626,-574,74,126,200],[-726,-674,-1426,-1374,200],[-1726,-1674,-1826,-1774,200],[-626,-574,-2626,-2574,200],[574,626,-1826,-1774,200],[774,826,-3226,-3174,200],[-926,-874,-3826,-3774,200],[-2126,-2074,-2026,-1974,200],[1274,1326,-4426,-4374,200],[-426,-374,-4626,-4574,200],[-1710,-1350,-6856,-6793,100],[-709,-603,-7276,-7170,99],[-599,-493,-7276,-7170,99],[-599,-493,-7276,-7170,199],[-1944,-1656,-7665,-7603,100],[-715,-355,-8151,-8089,100],[-1875,-1769,-8493,-8387,99],[-1875,-1769,-8493,-8387,199],[-2131,-2068,-7211,-7148,94],[-2064,-2001,-7211,-7148,94],[-1998,-1934,-7211,-7148,94],[690,1050,-10956,-10893,100],[1691,1797,-11376,-11270,99],[1801,1907,-11376,-11270,99],[456,744,-11765,-11702,100],[1685,2045,-12251,-12188,100],[525,631,-12593,-12487,99],[525,631,-12593,-12487,199],[2005,2156,-10775,-10624,148],[-3426,-3374,-6826,-6774,200],[-3426,-3374,-7526,-7474,200],[-3426,-3374,-8226,-8174,200],[-3426,-3374,-8926,-8874,200],[-2726,-2674,-6826,-6774,200],[-2726,-2674,-7526,-7474,200],[-2726,-2674,-8226,-8174,200],[-2726,-2674,-8926,-8874,200],[-2126,-2074,-6826,-6774,200],[-2126,-2074,-7526,-7474,200],[-2126,-2074,-8226,-8174,200],[-2126,-2074,-8926,-8874,200],[74,126,-6826,-6774,200],[74,126,-7526,-7474,200],[74,126,-8226,-8174,200],[74,126,-8926,-8874,200],[2074,2126,-6826,-6774,200],[2074,2126,-7526,-7474,200],[2074,2126,-8226,-8174,200],[2074,2126,-8926,-8874,200],[2674,2726,-6826,-6774,200],[2674,2726,-7526,-7474,200],[2674,2726,-8226,-8174,200],[2674,2726,-8926,-8874,200],[3374,3426,-6826,-6774,200],[3374,3426,-7526,-7474,200],[3374,3426,-8226,-8174,200],[3374,3426,-8926,-8874,200],[-3000,-1200,-9507,-9492,100],[1300,2700,-9807,-9792,100],[-577,-222,-9993,-9407,200],[-3750,-2850,-11300,-10500,200],[-2650,-1750,-13300,-12500,200],[2450,3350,-11200,-10400,200],[-1250,-350,-11800,-11000,200],[250,2150,-14550,-13450,200],[-650,250,-14350,-13250,200],[2150,3050,-14350,-13250,200],[3274,3326,-9726,-9674,200],[-3426,-3374,-10226,-10174,200],[3274,3326,-10726,-10674,200],[-3426,-3374,-11226,-11174,200],[3274,3326,-11726,-11674,200],[3274,3326,-12226,-12174,200],[-3426,-3374,-12726,-12674,200],[-3426,-3374,-13226,-13174,200],[-3426,-3374,-13726,-13674,200],[-3426,-3374,-14226,-14174,200],[-3053,-2947,-14653,-14547,99],[2947,3053,-14653,-14547,99],[48,62,1163,1177,200],[-252,-238,-1337,-1323,200],[498,512,-4137,-4123,200],[-1152,-1138,-7937,-7923,200],[1248,1262,-12037,-12023,200]],
@@ -5341,9 +5363,19 @@ window.fx = (() => {
   function lineup(r){
     const people=[...r.members].filter(q=>!q.bot);
     const bots=Array.from({length:Math.min(r.bots,MAX-people.length)},(_,i)=>({
-      bot:true,id:'cpu'+r.code+i,name:'CPU '+['Baker','Fox','King','Able','Dog'][i],ready:true,room:r,send(){} 
+      bot:true,id:'cpu'+r.code+i,name:'CPU '+['Baker','Fox','King','Able','Dog','Eagle','George','How','Item','Jig','Love'][i],ready:true,room:r,send(){} 
     }));
-    return people.concat(bots).map((p,i)=>{p.team=r.mode?i%2:null;return p});
+    if(r.mode){
+      const count=[0,0];
+      for(const p of people)count[p.team]++;
+      // Friends can stack one side. Fill the empty team before adding allied bots.
+      const opposition=people.length>1&&count.includes(0)?count.indexOf(0):-1;
+      for(const bot of bots){
+        bot.team=opposition>=0&&count[opposition]<MAX/2?opposition:Number(count[1]<count[0]);
+        count[bot.team]++;
+      }
+    }
+    return people.concat(bots);
   }
   function resetFlag(f){Object.assign(f,{...f.base,carrier:null,drop:0})}
   function dropFlag(r,p,now){
@@ -5454,13 +5486,11 @@ window.fx = (() => {
       const spot=path[path.length-16];
       if(spot){f.base={...spot};resetFlag(f)}
     }
+    const deployed=[0,0];
     list.forEach((p,i)=>{
       if(p.bot){clients.set(p.id,p);r.members.add(p)}
       p.slot=i;p.caps=0;
-      if(r.mode&&i>=2){
-        const [x,z]=points[p.team],path=r.route({x,z},{x:x+(i<4?5:-5),z:z+(p.team?4:-4)});
-        const spot=path[Math.max(0,path.length-10)];p.home=spot?[spot.x,spot.z]:points[p.team];
-      }else p.home=points[i];
+      p.home=r.mode?BASES[r.size][r.region][p.team][deployed[p.team]++]:points[i];
       spawn(p,p.home,now,true);if(r.race)p.weapon=ladder[0];else if(p.bot)p.weapon=i%4;
     });
     for(const p of list){orient(r,p);p.yaw+=Math.PI*8/180}
@@ -5475,7 +5505,7 @@ window.fx = (() => {
     let best=-Infinity,spot=starts(room)[0];
     for(const pt of starts(room).slice(0,room.members.size<=2?2:MAX)){
       const [x,z]=pt;
-      let nearest=99,safety=0;
+      let nearest=Infinity,safety=0;
       for(const q of foes){
         const d=Math.hypot(q.x-x,q.z-z);
         if(d<nearest){nearest=d;safety=clear(room.region,x,z,q.x,q.z,1.6,1.6)?0:5;}
@@ -5593,7 +5623,7 @@ window.fx = (() => {
       if(!p||!m||typeof m!=='object'||typeof m.t!=='string')return;
       const now=this.now();
       p.credits=Math.min(120,p.credits+Math.max(0,now-p.creditAt)*.10);p.creditAt=now;
-      const cost=['list','create','join','leave','ready','start'].includes(m.t)?8:1;
+      const cost=['list','create','join','leave','ready','team','start'].includes(m.t)?8:1;
       if(p.credits<cost)return;
       p.credits-=cost;
       if(m.t==='list'){
@@ -5613,7 +5643,7 @@ window.fx = (() => {
           room={code,size:typeof m.size==="string"&&Object.hasOwn(SIZES,m.size)?m.size:"compact",race:m.race===true,region:m.region,host:p,public:m.public===true,members:new Set(),until:0};
           room.clients=this.clients;room.mode=['tdm','ctf'].includes(m.mode)?m.mode:null;
           if(room.mode)room.race=false;
-          room.bots=Number.isInteger(m.bots)?Math.min(5,Math.max(0,m.bots)):0;
+          room.bots=Number.isInteger(m.bots)?Math.min(MAX-1,Math.max(0,m.bots)):0;
           room.level=['easy','normal','hard'].includes(m.level)?m.level:'normal';
           this.rooms.set(code,room);
         }else{
@@ -5623,16 +5653,24 @@ window.fx = (() => {
           if(room.until)return error(p,'This battle has already started.');
           if(room.members.size>=MAX)return error(p,'Lobby full. Choose another server.');
         }
+        const blue=[...room.members].filter(q=>q.team===0).length;
+        p.team=room.mode?Number(blue>room.members.size-blue):null;
         p.name=nameOf(m.name);p.ready=room.host===p;p.room=room;room.members.add(p);
         send(p,{t:'joined',id,code:room.code});if(p.room===room&&!room.until)lobby(room);return;
       }
       const r=p.room;if(!r)return;
       if(!r.until){
+        if(m.t==='team'){
+          if(!r.mode||![0,1].includes(m.team)||m.team===p.team)return;
+          if([...r.members].filter(q=>q.team===m.team).length>=MAX/2)return error(p,'That team already has six players.');
+          p.team=m.team;p.ready=p===r.host;lobby(r);return;
+        }
         if(m.t==='ready'){if(r.host!==p)p.ready=!p.ready;lobby(r);}
         if(m.t!=='start')return;
         if(p!==r.host)return error(p,'Only the host can start the match.');
         if(r.members.size+r.bots<2)return error(p,'At least two players are needed.');
         if(Array.from(r.members).some(q=>!q.ready))return error(p,'Wait for all players to ready up.');
+        if(r.mode&&new Set(lineup(r).map(q=>q.team)).size<2)return error(p,'Both teams need a player or a bot.');
         startRound(r,now,this.clients);
         emit(r,{t:'begin',mode:r.mode,region:r.region,size:r.size,race:r.race});frame(r,now);return;
       }
@@ -5699,7 +5737,20 @@ window.fx = (() => {
     constructor(peer,id){
       super();this.owner=peer;this.id=id;this.open=false;this.label='arena';this.dataChannel=peer.socket;
     }
-    send(msg){if(this.open)this.owner.post(['data',this.id,msg])}
+    send(msg){
+      if(!this.open)return;
+      if(this.owner.shared&&msg.t==='frame'){
+        // Match sends the same immutable snapshot to each connected channel.
+        if(this.owner.frame!==msg){
+          this.owner.frame=msg;
+          const ids=[];
+          this.owner.recipients=ids;
+          queueMicrotask(()=>this.owner.post(['frame',ids,msg]));
+        }
+        this.owner.recipients.push(this.id);return;
+      }
+      this.owner.post(['data',this.id,msg]);
+    }
     close(){
       if(this.closed)return;
       this.owner.post(['close',this.id]);this.finish();
@@ -5719,7 +5770,7 @@ window.fx = (() => {
         if(this.destroyed)return;
         const [event,id,payload]=JSON.parse(e.data);
         if(event==='error'){this.emit('error',{type:id});return}
-        if(event==='open'){this.emit('open',key);return}
+        if(event==='open'){this.shared=id===2&&key.startsWith('ih1944-v2-');this.emit('open',key);return}
         if(event==='guest'||event==='connected'){
           const channel=event==='guest'?new Channel(this,id):this.pending;
           if(!channel||channel.closed)return;
@@ -5760,7 +5811,7 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
   const relay=!!window.RoomPeer;
   const prefix='ih1944-v2-',codeRE=/^[A-HJ-NP-Z2-9]{6}$/;
   const nextNonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
-  const allowed=new Set(['ready','pose','shot','knife','grenade','leave']);
+  const allowed=new Set(['ready','team','pose','shot','knife','grenade','leave']);
   const fromServer=new Set(['joined','lobby','begin','frame','kill','end','error','list']);
   let kind='direct',ready=false,active=null;
   const status=(state,text)=>onStatus(state,text);
@@ -5885,7 +5936,7 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
     const key=prefix+code;
     s.send=msg=>match.receive(id,msg);
     const accept=link=>{
-      if(s.links.size>5){
+      if(s.links.size>11){
         link.send({t:'error',message:'This room is full.'});s.later(()=>link.close(),220);return;
       }
       let guest=null;
@@ -5898,7 +5949,7 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
           clearTimeout(timer);
           guest=match.connect(reply=>{
             link.send(reply);
-            if(reply.t==='error')s.later(()=>link.close(),220);
+            if(reply.t==='error'&&!match.clients.get(guest)?.room)s.later(()=>link.close(),220);
           });
           match.receive(guest,{t:'join',name:msg.name,code});
         }else if(msg.t==='leave')link.close();
@@ -5957,7 +6008,7 @@ window.RoomTransport=function RoomTransport(onMessage,onStatus) {
         else if(s.local){s.local=false;status('connected',(relay?'Internet host connected':'Direct host connected'))}
       });
       peer.on('connection',conn=>{
-        if(!s.live()||s.local||conn.label!=='arena'||s.links.size>=6){conn.close();return;}
+        if(!s.live()||s.local||conn.label!=='arena'||s.links.size>=11){conn.close();return;}
         const link=wrap(s,conn),timer=s.later(()=>link.close(),8000);
         conn.on('open',()=>{
           clearTimeout(timer);
@@ -6990,7 +7041,7 @@ window.Net=(()=>{
     const name=Array.from(alias.value.normalize('NFKC').trim().replace(/[^\p{L}\p{N}\p{M} _.-]/gu,'')).slice(0,16).join('');
     if(!name){message('Choose a call sign using letters or numbers.');alias.focus();return}
     const code=normalizeRoom(joinCode.value);
-    if(!create&&!validCode(code)){message('Enter a six-character Free For All code or paste the invite link.',0);joinCode.focus();joinCode.select();return}
+    if(!create&&!validCode(code)){message('Enter a six-character multiplayer code or paste the invite link.',0);joinCode.focus();joinCode.select();return}
     message('');profile.name=name;Career.save();alias.value=name;
     if(!ws.ready){message('Waiting for a connection.');return}
     const region=$('#roomRegion').value;
@@ -7026,22 +7077,36 @@ window.Net=(()=>{
     if(ws.kind==='direct')link.searchParams.set('direct','1');copy(link.href);
   };
   $('#ready').onclick=()=>{if(lobby)send({t:lobby.host===state.id?'start':'ready'})};
+  $('#pickBlue').onclick=()=>send({t:'team',team:0});
+  $('#pickRed').onclick=()=>send({t:'team',team:1});
   function showLobby(m){
     const host=m.host===state.id,guests=m.players.filter(p=>p.id!==m.host),me=m.players.find(p=>p.id===state.id);
     $('#lobby').hidden=false;$('#rooms').hidden=true;
     $('#copyCode span').textContent=state.code;
     $('#codeScope').textContent=roomOnly?'LOCAL ONLY • SAME BROWSER':'VERSUS ROOM CODE';
     $('#roster').replaceChildren();
-    for(const p of m.players){
+    $('#teamPick').hidden=!m.mode;
+    const sides=[0,1].map(t=>m.players.filter(q=>q.team===t));
+    if(m.mode)for(const team of [0,1]){
+      const button=$(team?'#pickRed':'#pickBlue'),selected=me?.team===team;
+      const full=sides[team].filter(q=>!q.bot).length>=6;
+      button.disabled=selected||full;
+      button.setAttribute('aria-pressed',String(selected));
+      button.textContent=(selected?'✓ ':full?'FULL · ':'JOIN ')+(team?'RED':'BLUE')+'  '+sides[team].length+'/6';
+    }
+    for(const p of m.mode?sides.flat():m.players){
       const r=document.createElement('div');r.className='row';if(m.mode)r.classList.add(p.team?'red':'blue');r.textContent=(m.mode?(p.team?'RED · ':'BLUE · '):'')+p.name+(p.id===state.id?'   (YOU)':'');
       const tag=document.createElement('strong');tag.textContent=p.bot?m.level.toUpperCase():p.id===m.host?'HOST':p.ready?'READY':'WAITING';
       r.append(tag);$('#roster').append(r);
     }
     $('#lobbyTitle').textContent=theaters[m.region].name.toUpperCase();
-    $('#lobbyStatus').textContent=format(m)+'   /   '+m.players.length+' OF 6';
+    $('#lobbyStatus').textContent=format(m)+'   /   '+m.players.length+' OF 12';
     $('#lobbyPhoto').dataset.region=m.region;
-    const allReady=guests.length&&guests.every(g=>g.ready);
+    const missing=m.mode&&sides.some(side=>!side.length);
+    const allReady=!missing&&guests.length&&guests.every(g=>g.ready);
     $('#readyInfo').textContent=roomOnly&&guests.some(p=>!p.bot)&&window.RoomPeer?'Reconnecting to the internet server. Wait before sharing your code.':roomOnly&&guests.some(p=>!p.bot)?'Internet hosting unavailable. Only tabs in this browser can join. Keep this lobby open while we reconnect.':!guests.length?'Keep this tab open. Guests enter the code in Multiplayer and select Ready Up.':host?allReady?(m.mode==='tdm'?'First team to 20 eliminations.':m.mode==='ctf'?'First team to 3 captures. Return your flag to score.':m.race?'Squad ready. Seven guns, one kill each.':'Squad ready. First to 10 eliminations wins.'):'Waiting for everyone to ready up.':me?.ready?'Ready. Waiting for the host to start.':'Ready up to join the fight.';
+    if(missing)$('#readyInfo').textContent='Both teams need a soldier. Switch sides or invite another player.';
+    else if(m.mode&&m.players.some(q=>q.bot)&&!me?.ready)$('#readyInfo').textContent='Pick the same color as your friends to fight bots together. Then ready up.';
     $('#ready').textContent=host?'START MATCH':me?.ready?'CANCEL READY':'READY UP';
     $('#ready').disabled=!!host&&!allReady;
     $('#invite').textContent=roomOnly||location.protocol==='file:'||ws.kind==='socket'&&$('#endpoint').value!==serverURL?'COPY ROOM CODE':'COPY INVITE LINK';
@@ -7056,21 +7121,21 @@ window.Net=(()=>{
         for(const r of m.rooms.slice(0,40)){
           if(!Object.hasOwn(theaters,r.region)||!validCode(r.code))continue;
           let b=document.createElement('button');b.textContent=String(r.host).slice(0,16)+'  /  '+theaters[r.region].name+' / '+format(r);
-          let n=document.createElement('b');n.textContent=r.count+' / 6   JOIN';b.append(n);
+          let n=document.createElement('b');n.textContent=r.count+' / 12   JOIN';b.append(n);
           b.onclick=()=>{joinCode.value=r.code;enter(false)};list.append(b)
         }
         if(!list.children.length){let t=document.createElement('p');t.textContent='No open rooms yet. Host the first match.';list.append(t)}break;
       }
       case 'joined':if(!validCode(m.code))return;state.id=m.id;state.code=m.code;message('');break;
       case 'lobby':
-        if(!state.id||m.code!==state.code||!Object.hasOwn(theaters,m.region)||!Array.isArray(m.players)||m.players.length>6)return;
+        if(!state.id||m.code!==state.code||!Object.hasOwn(theaters,m.region)||!Array.isArray(m.players)||m.players.length>12)return;
         state.mode=m.mode||null;state.team=m.players.find(q=>q.id===state.id)?.team;state.flags=null;state.size=['standard','large'].includes(m.size)?m.size:'compact';state.race=m.race===true;state.region=m.region;showLobby(lobby=m);break;
       case 'begin':
         if(!lobby||state.playing||m.region!==lobby.region)return;
         latest=null;state.playing=true;state.region=m.region;state.onKill=null;
         IH.deploy(false,true);break;
       case 'frame':
-        if(!state.playing||!Array.isArray(m.players)||m.players.length>6||!m.players.every(q=>q&&[q.x,q.z,q.yaw,q.hp,q.life,q.walk,q.crouch,q.flash].every(Number.isFinite)))return;
+        if(!state.playing||!Array.isArray(m.players)||m.players.length>12||!m.players.every(q=>q&&[q.x,q.z,q.yaw,q.hp,q.life,q.walk,q.crouch,q.flash].every(Number.isFinite)))return;
         latest=m;state.flags=state.mode==='ctf'&&Array.isArray(m.flags)?m.flags:null;break;
       case 'kill':{
         if(!state.playing)return;
@@ -7083,11 +7148,12 @@ window.Net=(()=>{
         const win=m.mode?m.winningTeam===state.team:m.winner===state.id;
         if(win)Career.reward('online');
         const k=m.players.find(q=>q.id===state.id)?.kills||0;
-        IH.netResults(win,m.players.slice(0,6),k*10+(win?100:0),m);break;
+        IH.netResults(win,m.players.slice(0,12),k*10+(win?100:0),m);break;
       }
     }
   }
   function initArena(p,units){
+    document.getElementById?.("hud")?.classList.toggle("teamBoard",!!state.mode);
     roster=[];lastLife=0;poseAt=0;p.hp=0;
     $('#stage').textContent=format(state);$('#guards').textContent='';$('#task').textContent='DEPLOYING';
     for(const u of units){u.body.root.visible=false;u.dot.hidden=true}
@@ -7871,7 +7937,7 @@ window.Pair=(()=>{
     for(const [dx,dz] of [[-9,6],[10,6],[-5,-6],[6,-5]])last.units.push([last.x+dx,last.z+dz]);
     field=buildField(T,scene,stages,region);nav=null;if(!arm)arm=createArmory(T);
     const shade=new T.MeshBasicMaterial({color:0x241e13,transparent:true,opacity:.38,depthWrite:false});
-    for(let i=0;i<Math.max(8,...stages.map(a=>a.units.length));i++){
+    for(let i=0;i<Math.max(11,...stages.map(a=>a.units.length));i++){
       const body=makeSoldier(T,i,region);scene.add(body.root);body.root.visible=false;
       // Only static geometry belongs in the cached depth map.
       body.root.traverse(obj=>{obj.castShadow=false});
@@ -7906,6 +7972,7 @@ window.Pair=(()=>{
   function start(checkpoint,isOnline=false){
     clearDrops();resetFront();
     tank?.dispose();tank=chief=null;
+    if(!isOnline)$("#hud").classList.remove("teamBoard");
     online=isOnline;realism=!online&&Career.p.rules==='realism';bandaging=0;
     $('#medHUD').hidden=!realism&&!duo.active;$('#medHUD small').textContent=realism?'REALISM':'REVIVE';$('#chief').hidden=true;
     const next=online?Net.region:Career.p.region;

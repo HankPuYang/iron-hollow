@@ -8,7 +8,7 @@ function createRelay(origins=process.env.ALLOWED_ORIGINS||'https://hankpuyang.gi
   const server=http.createServer((req,res)=>{
     if(req.url!=='/health'&&req.url!=='/'){res.writeHead(404);res.end();return}
     res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store'});
-    res.end('Iron Hollow relay v1');
+    res.end('Iron Hollow relay v2');
   });
   const wss=new WebSocketServer({noServer:true,maxPayload:32768,perMessageDeflate:false});
   server.on('upgrade',(req,socket,head)=>{
@@ -41,14 +41,22 @@ function createRelay(origins=process.env.ALLOWED_ORIGINS||'https://hankpuyang.gi
         clearTimeout(deadline);
         if(op==='host'){
           if(hosts.has(id))return reject(c,'unavailable-id');
-          c.key=id;c.members=new Map();c.serial=0;hosts.set(id,c);send(c,['open']);return;
+          c.key=id;c.members=new Map();c.serial=0;hosts.set(id,c);send(c,['open',2]);return;
         }
         if(op!=='join')return reject(c,'invalid');
         const host=hosts.get(id);
         if(!host||host.readyState!==WebSocket.OPEN)return reject(c,'peer-unavailable');
-        if(host.members.size>=(id.startsWith('ih1944')?5:3))return reject(c,'full');
+        if(host.members.size>=(id.startsWith('ih1944')?11:3))return reject(c,'full');
         c.host=host;c.id=++host.serial;host.members.set(c.id,c);
         send(c,['connected',c.id]);send(host,['guest',c.id]);return;
+      }
+      // A single authoritative frame can be shared by all admitted match clients.
+      if(op==='frame'&&c.members&&c.key.startsWith('ih1944')&&body?.t==='frame'&&Array.isArray(id)&&id.length<=11){
+        for(const key of new Set(id)){
+          const guest=c.members.get(key);
+          if(guest)send(guest,['data',key,body]);
+        }
+        return;
       }
       const other=c.host||c.members.get(id);
       if(!other)return;
