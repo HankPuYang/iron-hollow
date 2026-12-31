@@ -6020,12 +6020,15 @@ window.Career=(()=>{
     if(p.rules==='realism'&&(!Number.isFinite(q.hp)||q.hp<=0||q.hp>100||!Number.isInteger(q.bandages)||q.bandages<0||q.bandages>3))return null;
     const k=q.kit,valid=(a,test,n=5)=>Array.isArray(a)&&a.length===n&&a.every((v,i)=>Number.isInteger(v)&&v>=0&&test(v,i));
     const kit=k&&valid(k.slots,v=>v<5,2)&&new Set(k.slots).size===2&&valid(k.clip,(v,i)=>v<=guns[i].clip)&&valid(k.bag,(v,i)=>v<=[24,45,30,40,12][i])&&Number.isInteger(k.gren)&&k.gren>=0&&k.gren<=2?k:null;
-    return {region,kit,stage:q.stage,time:q.time,stats:{kills,shots,hits},hp:q.hp,bandages:q.bandages};
+    const drops=Array.isArray(q.drops)?q.drops.slice(0,8*q.stage).filter(d=>d&&
+      Number.isFinite(d.x)&&Number.isFinite(d.z)&&Number.isInteger(d.id)&&d.id>=0&&d.id<8&&
+      typeof d.taken==='boolean'&&typeof d.looted==='boolean'):[];
+    return {region,kit,drops,stage:q.stage,time:q.time,stats:{kills,shots,hits},hp:q.hp,bandages:q.bandages};
   }
-  function saveCheckpoint({region,stage,time,stats,hp,bandages,kit}) {
+  function saveCheckpoint({region,stage,time,stats,hp,bandages,kit,drops=[]}) {
     // A replay of the opening sector must not overwrite a later checkpoint.
     if((checkpoint(region)?.stage||0)>stage)return;
-    p.checkpoints[slot(region)]={stage,time,hp,bandages,kit,stats:{...stats},sector:getSectors(region)[stage].name};
+    p.checkpoints[slot(region)]={stage,time,hp,bandages,kit,drops,stats:{...stats},sector:getSectors(region)[stage].name};
     save();
   }
   function reward(kind,region=p.region,time=0){
@@ -6148,10 +6151,18 @@ window.IH=(()=>{
     $('#pausePanel small').textContent=online||window.Pair?.active?'MATCH CONTINUES ONLINE':'IRON HOLLOW  /  '+Career.theaters[Career.p.region].name.toUpperCase();
     $('#pausePanel h2').textContent=online||window.Pair?.active?'MATCH MENU':'PAUSED';
     mode='loading';show('');loading.hidden=false;startAudio();lock();
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const enter=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
       if(mode!=='loading')return;
+      if(typeof api.start!=='function'){
+        failed(new Error('Game files did not finish loading. Reload the game to try again.'));
+        return;
+      }
       try{api.start(checkpoint,online);playing()}catch(e){failed(e)}
     }));
+    // The portable build can display the menu while the last scripts are downloading.
+    if(typeof api.start!=='function'&&document.readyState!=='complete')
+      window.addEventListener('load',enter,{once:true});
+    else enter();
   }
   function pause(){
     if(mode!=='playing')return;
@@ -7315,6 +7326,7 @@ window.Pair=(()=>{
   function cap(i){return online?weapons[i].bag:(realism?[24,45,30,40,12]:[48,90,60,60,25])[i]}
   function stock(){p.bag=weapons.map((w,i)=>loadout.includes(i)?cap(i):0);p.clip=weapons.map((w,i)=>loadout.includes(i)?w.clip:0);p.gren=realism?2:3}
   function start(checkpoint,isOnline=false){
+    clearDrops();
     tank?.dispose();tank=chief=null;
     online=isOnline;realism=!online&&Career.p.rules==='realism';bandaging=0;
     $('#medHUD').hidden=!realism&&!duo.active;$('#medHUD small').textContent=realism?'REALISM':'REVIVE';$('#chief').hidden=true;
@@ -7338,6 +7350,7 @@ window.Pair=(()=>{
     time=stage?snapshot.time:0;
     // Rewards from previous deployments have already been paid into Career.
     if(!stage)snapshot=null;
+    else for(const item of snapshot.drops||[])keepDrop(item);
     let pos=stage?stages[stage-1]:{x:0,z:33};
     p={x:pos.x,z:pos.z+.5,y:1.62,hp:100,weapon:loadout[0],
       yaw:0,pitch:-.033,speed:0,sprint:0,crouch:0};
@@ -7403,11 +7416,14 @@ window.Pair=(()=>{
   }
   function advance(){
     if(!guest()){netTimer=0;publish(0);transmit({t:'advance'})}fx.play('flag');give('sector');stage++;
-    if(stage===stages.length){snapshot=null;give('win');IH.finish(true,stage-1,stats.kills,time,stats.shots,stats.hits,earned);return}
+    if(stage===stages.length){clearDrops();snapshot=null;give('win');IH.finish(true,stage-1,stats.kills,time,stats.shots,stats.hits,earned);return}
+    // Soldier models and their HUD elements are reused by the next sector.
+    for(const e of squad)if(e.hp<=0&&!e.boss)keepDrop(e);
     if(p.hp<=0){Object.assign(p,nav.nearest(stages[stage-1]));p.hp=25;clear()}
     if(!realism){p.hp=100;p.bandages=3}
     if(!realism)stock();reload=autoReload=wound=hitGrace=0;
-    snapshot={region,stage,time,stats:{...stats},hp:p.hp,bandages:p.bandages,kit:{slots:loadout.slice(),bag:p.bag.slice(),clip:p.clip.slice(),gren:p.gren}};if(!duo.active)Career.saveCheckpoint(snapshot);
+    const drops=oldDrops.map(({x,z,id,looted,taken})=>({x,z,id,looted,taken}));
+    snapshot={region,stage,time,drops,stats:{...stats},hp:p.hp,bandages:p.bandages,kit:{slots:loadout.slice(),bag:p.bag.slice(),clip:p.clip.slice(),gren:p.gren}};if(!duo.active)Career.saveCheckpoint(snapshot);
     setupStage();announce('SECTOR SECURED',chief?'FINAL SECTOR  /  '+chief.name:realism?'AMMO CARRIED OVER  /  CHECKPOINT':'+60 CR   /   RESUPPLIED   /   CHECKPOINT',2.7);
   }
   function announce(msg,sub='',len=1.35){
@@ -7952,6 +7968,7 @@ window.Pair=(()=>{
     }
   }
   function enemies(dt){
+    for(const e of oldDrops)loot(e);
     let alive=0;enemyFire-=dt;hitGrace-=dt;
     const diff=(cfg.difficulty==='easy'?.67:cfg.difficulty==='hard'?1.16:.9)*(1+.022*stage);
     for(let e of squad){
@@ -8203,9 +8220,19 @@ window.Pair=(()=>{
     f.y=1.62-.73*f.crouch+f.jump;f.ready=true;
     if(f.hp>0)f.dead=0;
   }
+  const oldDrops=[];
+  function clearDrops(){
+    for(const e of oldDrops)e.dot.remove();
+    oldDrops.length=0;
+  }
+  function keepDrop({x,z,id,looted=false,taken=false}){
+    if(taken&&looted)return;
+    const dot=document.createElement('i');dot.hidden=true;hud.pings.append(dot);
+    oldDrops.push({x,z,id,role:id%4,hp:0,looted,taken,dot,archived:true});
+  }
   // One carrier per sector and a second in the boss sector. Each player loots independently.
   function grenadeAvailable(e){
-    return (e.id===0||(e.id===4&&stage===stages.length-1))&&p.gren<(realism?2:3);
+    return (e.id===0||(e.id===4&&!e.archived&&stage===stages.length-1))&&p.gren<(realism?2:3);
   }
   function loot(e){
     if(p.hp<=0||e.boss||e.looted||dist(e,p)>1.85||!clearShot(cam.position,V(e.x,.48,e.z)))return;
@@ -8223,7 +8250,7 @@ window.Pair=(()=>{
   }
   const drop=e=>[e.id%8?2:0,1,4,3][e.role];
   function nearby(){
-    return squad.filter(e=>e.hp<=0&&!e.boss&&!e.taken&&dist(p,e)<2.15&&clearShot(cam.position,V(e.x,.45,e.z)))
+    return squad.concat(oldDrops).filter(e=>e.hp<=0&&!e.boss&&!e.taken&&dist(p,e)<2.15&&clearShot(cam.position,V(e.x,.45,e.z)))
       .sort((a,b)=>dist(a,p)-dist(b,p))[0];
   }
   function takeWeapon(){
@@ -8239,15 +8266,16 @@ window.Pair=(()=>{
     e.taken=true;reload=autoReload=0;changeWeapon(i);announce(w.name,'FIELD PICKUP',1);
   }
   function fieldPrompt(){
-    if(!online)for(const u of squad){
+    if(!online)for(const u of squad.concat(oldDrops)){
       if(u.hp>0)continue;
       const d=u.dot,med=u.id===2&&(realism||duo.active)&&p.bandages<3,ammo=u.id%2&&loadout.some(j=>p.bag[j]<cap(j));
       d.hidden=true;
       const grenade=grenadeAvailable(u);
-      if(u.boss||u.looted||(!med&&!ammo&&!grenade)||dist(u,p)>14)continue;
+      const supply=!u.looted&&(med||ammo||grenade);
+      if(u.boss||(!supply&&(!u.archived||u.taken))||dist(u,p)>14)continue;
       const pos=V(u.x,.64,u.z);if(!clearShot(cam.position,pos))continue;
       pos.project(cam);if(pos.z<0||pos.z>1)continue;
-      d.className='supply';d.textContent=grenade?'G':med?'+':'III';d.hidden=false;
+      d.className='supply';d.textContent=!supply?'E':grenade?'G':med?'+':'III';d.hidden=false;
       d.style.left=(pos.x+1)*50+'%';d.style.top=(1-pos.y)*50+'%';
     }
     const e=!online&&nearby();$('#takeGun').hidden=!e;
