@@ -485,7 +485,7 @@ input#listed{height:20px}
 <div id="incoming" hidden></div><div id="feed"></div><div id="scoreboard" hidden></div>
 <div id="respawn" hidden></div><div id="captureProgress" hidden><i></i></div>
 <div id="chief" hidden><div><b></b><strong></strong></div><div class="bossBar"><i></i></div><small></small></div>
-<div id="goal"><span id="flagIcon" class="diamond"><b>A</b></span><div><small id="stage">OBJECTIVE 1 / 5</small><strong id="task"></strong><div id="guards"></div></div></div>
+<div id="goal"><span id="flagIcon" class="diamond"><b>A</b></span><div><small id="stage">OBJECTIVE 1 / 7</small><strong id="task"></strong><div id="guards"></div></div></div>
 <div id="plotBar" hidden><strong id="plotTitle"></strong><span>Start at the target · Drag along the flight path</span><div><button id="plotCancel">CANCEL</button><button id="plotSend">CONFIRM [H]</button></div></div><div id="strikeClock" hidden></div>
 <div id="airRadio"><button id="flightChoice" hidden></button><button id="fireMission" hidden></button></div><div id="airCue" hidden></div>
 <div id="lootLegend"><b>WEAPON</b><b>AMMO</b><b>GRENADE</b><b>MEDICAL</b></div>
@@ -557,7 +557,7 @@ input#listed{height:20px}
 </div>
 <div id="overlay" hidden>
 <section id="duo" class="panel" hidden><small>PRIVATE SQUAD &nbsp; / &nbsp; 2–4 PLAYERS</small><h2>CO-OP CAMPAIGN</h2>
-<p>Fight side by side through five sectors. If either soldier falls, retry together from the last flag. The host must stay connected.</p>
+<p>Fight side by side through seven sectors. If either soldier falls, retry together from the last flag. The host must stay connected.</p>
 <div id="pairSetup"><label class="row">Battlefield<select id="duoMap"></select></label><label class="row">Mode<select id="duoRules"><option value="classic">Classic</option><option value="realism">Realism</option></select></label>
 <button class="gold" id="pairCreate">HOST CAMPAIGN</button><div class="joinRow"><input id="pairCode" maxlength="6" placeholder="SQUAD CODE" aria-label="Campaign code"><button class="gold" id="pairJoin">JOIN</button></div></div>
 <strong id="pairInvite"></strong><p id="duoStatus" role="status"></p><button id="pairStart" class="gold" hidden>START CAMPAIGN</button><button id="pairCancel" class="plain" hidden>DISCONNECT</button></section>
@@ -3732,7 +3732,7 @@ window.createArmory = function createArmory(T,showroom) {
 
 </script><script>
 // Iron Hollow • battlefield scenery and collision volumes
-window.getSectors=function(region='normandy'){
+function initialSectors(region='normandy'){
   function sector(x,z,name,count){
     const units=[[-3,9],[4,5],[-6,1],[1,-3],[7,-4],[-4,-7],[9,9],[-9,-5]].slice(0,count).map(([a,b])=>[x+a,z+b]);
     if(region==='normandy'&&z===-79)units[6]=[-6,-70];
@@ -3767,10 +3767,27 @@ window.getSectors=function(region='normandy'){
     sector(-12,-79,'CLEAR THE ORCHARD',7),sector(12,-120,'TAKE THE MANOR',8)
   ];
 };
+window.getSectors=function(region='normandy'){
+  const stages=initialSectors(region);
+  const [side,first,last]=({
+    cotentin:[-1,'BREAK THE RIDGE LINE','SEIZE THE COASTAL HQ'],
+    holland:[1,'TAKE THE MILL ROAD','HOLD THE SIGNAL STATION'],
+    aachen:[1,'CLEAR THE FACTORY YARD','STORM THE GARRISON'],
+    ardennes:[1,'SECURE THE TIMBER PASS','HOLD THE WINTER FORT'],
+    rhineland:[-1,'CLEAR THE LOADING DOCK','TAKE THE STEELWORKS'],
+    normandy:[-1,'CROSS THE HEDGEROWS','STORM THE FIELD HQ']
+  })[region]||[-1,'CROSS THE HEDGEROWS','STORM THE FIELD HQ'];
+  const base=stages[4].z;
+  for(const [x,z,name] of [[side*14,base-51,first],[-side*9,base-96,last]]){
+    const units=[[-3,9],[4,5],[-6,1],[1,-3],[7,-4],[-4,-7],[9,9],[-9,-5]].map(([a,b])=>[x+a,z+b]);
+    stages.push({x,z,name,units});
+  }
+  return stages;
+};
 window.buildField=function(T, scene, stages, region='normandy') {
   const winter=region==='ardennes', rhine=region==='rhineland', france=region==='normandy';
   const beach=region==='cotentin',dutch=region==='holland',city=region==='aachen',large=beach||dutch||city;
-  const bounds=large?{l:-56,r:56,t:-172,b:40}:{l:-40,r:40,t:-145,b:37};
+  const bounds=large?{l:-56,r:56,t:-270,b:40}:{l:-40,r:40,t:-247,b:37};
   const animated=[];
   const pi=Math.PI, tau=pi*2, V=T.Vector3;
   let seed=1944;
@@ -3836,8 +3853,8 @@ window.buildField=function(T, scene, stages, region='normandy') {
     o.quaternion.setFromUnitVectors(new V(0,1,0),v.normalize());return o;
   }
   function block(x,z,w,d,h){blocks.push({x,z,w,d,h,l:x-w/2,r:x+w/2,t:z-d/2,b:z+d/2})}
-  const depth=rhine?115:beach?115:270;
-  const ground=mesh(new T.PlaneGeometry(185,depth),mat(dutch?0x94ac6f:beach?0xffedcc:0xffffff,dirt),0,0,rhine?33.5:beach?-15:-65);ground.rotation.x=-pi/2;
+  const depth=rhine?115:beach?115:380;
+  const ground=mesh(new T.PlaneGeometry(185,depth),mat(dutch?0x94ac6f:beach?0xffedcc:0xffffff,dirt),0,0,rhine?33.5:beach?-15:-120);ground.rotation.x=-pi/2;
   window.SurfaceMaps?.apply(T,ground.material,winter?'snow':dutch?'grass':city?'rubble':beach?'sand':'gravel',40,depth/4.625,winter?.32:beach?.48:.8,winter||dutch||beach?0xffffff:rhine?0xd2dfed:0xe3eddd);
   const road=tex(512,768,(c,w,h)=>{
     c.fillStyle=winter?'#afb8c2':'#998873';c.fillRect(0,0,w,h);
@@ -3877,9 +3894,9 @@ window.buildField=function(T, scene, stages, region='normandy') {
     sun.color.set(city?0xffce99:dutch?0xffefc9:0xffc297);
     sun.position.set(city?-26:36,city?43:dutch?62:27,-42);
   }
-  sun.target.position.set(0,0,large?-66:-55);
-  sun.position.sub(new V(0,0,-9)).multiplyScalar(2.75).add(sun.target.position);
-  sun.castShadow=true;sun.shadow.mapSize.setScalar(window.IH?.settings.quality==="high"?4096:2048);Object.assign(sun.shadow.camera,{left:-120,right:120,top:112,bottom:-112,near:.5,far:355});
+  sun.target.position.set(0,0,(bounds.t+bounds.b)/2);
+  sun.position.sub(new V(0,0,-9)).multiplyScalar(3.75).add(sun.target.position);
+  sun.castShadow=true;sun.shadow.mapSize.setScalar(window.IH?.settings.quality==="high"?4096:2048);Object.assign(sun.shadow.camera,{left:-170,right:170,top:170,bottom:-170,near:.5,far:430});
   sun.shadow.normalBias=.033;sun.shadow.bias=-.00023;sun.shadow.camera.updateProjectionMatrix();scene.add(sun,sun.target);
   const skytex=tex(2048,1024,(c,w,h)=>{
     const palette=beach?['#3c4e68','#9294a1','#ffcc9e','#dcac8c','#886f64']:dutch?['#284b73','#85adcb','#e9eddd','#d9e2cd','#696c5b']:city?['#30343e','#646362','#c5a78c','#b8a18a','#767167']:winter?['#405572','#879cb4','#d5e2ed','#c1d6ea','#a3b3c7']:rhine?['#383a49','#796157','#f7ac69','#db9562','#a97754']:['#55646c','#a4a8a3','#fae1b6','#d4c6ac','#c7bfa6'];
@@ -4273,7 +4290,7 @@ window.buildField=function(T, scene, stages, region='normandy') {
   }
   [[-6,18,8,2],[-6,33,9],[7,32,12,1],[-18,17,9],[18,10,11,2],[8,8,9,1],[-6,1,7,2],[-7,-14,11,1],[-17,-18,9,1],[-6,-26,8,2],[6,-18,8],[8,-32,11,1],[-9,-38,9],[-21,-20,11],[13,-44,9,2],[-4,-46,12,1]].forEach(a=>tree(...a));
   for(let i=0;i<230;i++){
-    let x=i<165?pick([-43,43]):n(-40,40),z=i<165?n(-152,40):pick([-148,39]);
+    let x=i<165?pick([-43,43]):n(-40,40),z=i<165?n(-152,40):pick([bounds.t-3,39]);
     boulder(x,1,z,2.7,n(1.8,3.3),2.7,pick(foliage));
   }
   }else if(winter){
@@ -4424,12 +4441,12 @@ window.buildField=function(T, scene, stages, region='normandy') {
     if(i%2===0)hedgehog(x+8.8*sign,z+13,.43);
     else drums(x-9,z+7.2,3);
   }
-  stages.forEach((s,i)=>{if(large||i>=3)posts(s.x,s.z,i)});
+  stages.forEach((s,i)=>{if(i<5&&(large||i>=3))posts(s.x,s.z,i)});
   if(!large){
     // The original three multiplayer sectors stop at z = -53. Beyond them
     // the road opens into a second district with its own cover and flanks.
     if(rhine){
-      plot(0,-132,183,119,gravel,0);
+      plot(0,-196,183,247,gravel,0);
       plot(4,-117,9,83,pavement);
       for(const x of [-1.95,1.95]){
         for(let k=0;k<85;k++)box(x,.014,-79-k*.895,2.71,.068,.23,wood);
@@ -4499,7 +4516,7 @@ window.buildField=function(T, scene, stages, region='normandy') {
   }
   if(beach){
     ripples(0,92,224,103,'#617478');
-    plot(0,-129,185,114.2,turf);
+    plot(0,-196,185,248.2,turf);
     plot(5,-119,9,91,gravel,.011);
     plot(-7,-117,78,6,gravel,.014);
     for(let i=0;i<130;i++){
@@ -4755,6 +4772,59 @@ window.buildField=function(T, scene, stages, region='normandy') {
     }
     for(let i=0;i<14;i++)tree(pick([-39,36]),n(-160,39),n(6,10),2);
     fires.push([9,.6,10,1.41],[-15,4,-13,1.73],[21,1,-32,1.09],[-26,15,-75,1.86],[-4,1.38,-107,1.31],[-16,.65,-145,.86]);
+  }
+  // Build the northern district after the original seeded scenery so old saves retain their cover.
+  if(stages.length>=7){
+    const f=stages[5],g=stages[6],s=Math.sign(f.x),edge=bounds.r;
+    const industrial=city||rhine;
+    const roadMat=industrial?pavement:gravel;
+    plot(0,f.z-16,7,104,roadMat,.023);
+    plot(0,f.z+15,edge*2,6,roadMat,.025);
+    plot(0,g.z+16,edge*2,7,roadMat,.025);
+    posts(f.x,f.z,5);posts(g.x,g.z,6);
+    for(const side of [-1,1]){
+      const X=side*(edge-9);
+      if(industrial){
+        blockhouse(X,f.z+2,11,15,3,true);
+        stacks(X-4,g.z+4,3);
+        blockhouse(X,g.z-7,12,10,2);
+      }else{
+        house(X,f.z+1,10,9,side,winter?5:3);
+        fence(X,g.z+8,14);
+        for(let i=0;i<6;i++)tree(X+side*(i%2)*3,g.z-14+i*6,n(6,11),2);
+      }
+      for(const dz of [24,-15,-34]){
+        const x=side*(edge-14),z=f.z+dz;
+        sandbags(x,z,6);crate(x+side*4,z+1);drums(x-side*4,z-2,2);
+      }
+      for(let z=f.z+25;z>bounds.t;z-=8)tree(side*(edge+2),z,n(7,12),2);
+      if(large)house(side*33,f.z-20,9,10,side,5);
+    }
+    // A staggered approach with a short central lane and two covered flanks.
+    armor(-s*8,f.z+21,.25);fires.push([-s*8,1.3,f.z+21,.92]);
+    sandbags(s*9,f.z+21,8);
+    if(beach)gunpit(-s*17,f.z,'WN 8');
+    else if(industrial)blockhouse(-s*17,f.z,14,12,3,true);
+    else house(-s*17,f.z,11,10,0,5);
+    for(const i of [-1,1]){
+      const x=i*13,z=f.z-19;
+      if(france||winter||dutch){
+        fence(x,z,14);
+        for(let k=-2;k<=2;k++)tree(x+k*3,z-2,n(4,7),2);
+      }else structure(x,z,12,1.3,1.58,cement);
+      sandbags(i*4,g.z+22,5);hedgehog(i*17,g.z+14,.42);
+    }
+    crate(0,f.z+2);crate(1.1,f.z+2);crate(1.1,f.z+2,1);
+    armor(s*12,g.z+6,-.3);sandbags(s*10,g.z-4,7);
+    const rear=g.z-17;
+    structure(g.x,rear,20,7,4,cement);
+    surface(g.x,4.14,rear,21,.37,8,cement);
+    for(const dx of [-6,6])box(g.x+dx,2.1,rear+3.52,5,.59,.1,0x232623);
+    box(g.x,1.38,rear+3.55,2.2,2.76,.18,iron);
+    plaque(g.x,3.34,rear+3.7,4,.86,'KOMMANDO');
+    cylinder(g.x+6,8,rear,.09,8,iron);
+    for(let k=0;k<3;k++)box(g.x+6,11.6-k*.64,rear,3+k,.067,.08,iron);
+    for(let x=-edge;x<=edge;x+=5)tree(x,bounds.t-4,n(6,12),2);
   }
   for(const [x,z] of piles){
     for(let j=0;j<108;j++){
@@ -6136,8 +6206,8 @@ window.Career=(()=>{
   if(typeof p.name!=='string')p.name='';
   if(!p.best||typeof p.best!=='object')p.best={};
   if(!Array.isArray(p.cleared))p.cleared=[];
-  // Retain records from the three-sector edition. Show comparable five-sector best times.
-  if(p.courseLength!==5){p.threeSectorBests=p.best;p.best={};p.courseLength=5}
+  // Keep old course records separate from seven-sector runs.
+  if(p.courseLength!==7){if(p.courseLength===5)p.fiveSectorBests=p.best;else p.threeSectorBests=p.best;p.best={};p.courseLength=7}
   p.owned=[...new Set([0,1,...(Array.isArray(p.owned)?p.owned:[]).filter(i=>Number.isInteger(i)&&guns[i])])];
   if(!Array.isArray(p.loadout)||p.loadout.length!==2||p.loadout[0]===p.loadout[1]||!p.loadout.every(n=>p.owned.includes(n)))p.loadout=[0,1];
   const ranks=['Private','Private First Class','Corporal','Sergeant','Staff Sergeant','Master Sergeant','First Sergeant','Lieutenant','Captain','Major','Colonel','General'];
@@ -6844,8 +6914,8 @@ window.drawRadar=(()=>{
     circ(0,0,155,'rgba(14,20,18,.77)','#fff2c68c',2);
     c.clip();c.save();c.rotate(-heading);c.scale(scale,scale);c.translate(-centre.x,-centre.z);
     c.fillStyle='#e7dfc119';
-    for(let x=-80;x<80;x+=5)c.fillRect(x,-200,.13,280);
-    for(let z=-200;z<80;z+=5)c.fillRect(-80,z,160,.13);
+    for(let x=-80;x<80;x+=5)c.fillRect(x,field.bounds.t,.13,80-field.bounds.t);
+    for(let z=Math.floor(field.bounds.t/5)*5;z<80;z+=5)c.fillRect(-80,z,160,.13);
     for(const b of field.blocks){
       if(!wide&&(Math.abs(p.x-b.x)>30+b.w||Math.abs(p.z-b.z)>30+b.d))continue;
       c.fillStyle=b.h>3?'#d4ceb580':'#dedcbd5c';c.fillRect(b.l,b.t,Math.max(b.w,.65),Math.max(b.d,.65));
